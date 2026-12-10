@@ -1,6 +1,7 @@
 ﻿from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
+from app.routers.ai import router as ai_router
 
 app = FastAPI(title="Finance360 AI API", version="0.1.0")
 
@@ -18,11 +19,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(ai_router)
+
 
 @app.get("/health")
 def health_check():
     return {
         "status": "ok",
         "service": "finance360-backend",
-        "supabase_configured": bool(settings.supabase_url and settings.supabase_anon_key),
+        "supabase_configured": bool(settings.supabase_url and settings.supabase_service_role_key),
     }

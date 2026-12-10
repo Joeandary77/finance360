@@ -16,6 +16,9 @@ import {
   Plus,
   LogOut,
   Database,
+  Send,
+  Bot,
+  User as UserIcon,
 } from "lucide-react";
 
 type NavTab = "overview" | "transactions" | "scan" | "goals" | "ai";
@@ -37,6 +40,14 @@ interface GoalRow {
   accent_color: string | null;
 }
 
+interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  agent_used?: string;
+  sql_query?: string | null;
+}
+
 const NAV_ITEMS: { id: NavTab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "transactions", label: "Activity", icon: Receipt },
@@ -44,6 +55,8 @@ const NAV_ITEMS: { id: NavTab; label: string; icon: typeof LayoutDashboard }[] =
   { id: "goals", label: "Goals", icon: PiggyBank },
   { id: "ai", label: "AI Co-Pilot", icon: Sparkles },
 ];
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 export default function Finance360Page() {
   const [user, setUser] = useState<User | null>(null);
@@ -59,6 +72,19 @@ export default function Finance360Page() {
   const [category, setCategory] = useState("Food & Dining");
   const [amount, setAmount] = useState("");
   const [kind, setKind] = useState<"expense" | "income">("expense");
+
+  // AI Co-Pilot state
+  const [chatInput, setChatInput] = useState("");
+  const [chatSending, setChatSending] = useState(false);
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      id: "welcome",
+      role: "assistant",
+      agent_used: "general_finance",
+      content:
+        "Ask me about your spending by category, create a savings goal (e.g. \"Save $2,000 for Japan Trip\"), or save a budget memory.",
+    },
+  ]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -149,6 +175,59 @@ export default function Finance360Page() {
 
     await loadWorkspace();
     setBusy(false);
+  }
+
+  async function handleSendPrompt(e: React.FormEvent) {
+    e.preventDefault();
+    if (!user || !chatInput.trim() || chatSending) return;
+
+    const text = chatInput.trim();
+    setChatInput("");
+    setChatSending(true);
+    setActiveTab("ai");
+
+    const userMsg: ChatMessage = {
+      id: `${Date.now()}-u`,
+      role: "user",
+      content: text,
+    };
+    setMessages((prev) => [...prev, userMsg]);
+
+    try {
+      const res = await fetch(`${API_URL}/ai/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: user.id, message: text }),
+      });
+      const json = await res.json();
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `${Date.now()}-a`,
+          role: "assistant",
+          content: json.reply || "No response returned.",
+          agent_used: json.agent_used,
+          sql_query: json.sql_query,
+        },
+      ]);
+
+      if (json.agent_used === "action_tool") {
+        await loadWorkspace();
+      }
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `${Date.now()}-err`,
+          role: "assistant",
+          agent_used: "general_finance",
+          content: "Could not reach FastAPI on port 8000. Make sure uvicorn is running.",
+        },
+      ]);
+    } finally {
+      setChatSending(false);
+    }
   }
 
   if (authLoading) {
@@ -242,10 +321,12 @@ export default function Finance360Page() {
           <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
               <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
-                Financial Overview
+                {activeTab === "ai" ? "AI Multi-Agent Co-Pilot" : "Financial Overview"}
               </h1>
               <p className="text-xs sm:text-sm text-slate-400">
-                Connected to Supabase Postgres with user-scoped RLS.
+                {activeTab === "ai"
+                  ? "Routed across Text-to-SQL analytics, actions, and financial memory."
+                  : "Connected to Supabase Postgres with user-scoped RLS."}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -260,17 +341,11 @@ export default function Finance360Page() {
                 </button>
               )}
               <button
-                onClick={() => setActiveTab("scan")}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#151C2C] hover:bg-[#1C253B] border border-slate-700/70 px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-200 transition"
+                onClick={() => setActiveTab(activeTab === "ai" ? "overview" : "ai")}
+                className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-950 transition"
               >
-                <ScanLine className="h-4 w-4 text-emerald-400" />
-                <span>Scan Receipt</span>
-              </button>
-              <button
-                onClick={() => supabase.auth.signOut()}
-                className="md:hidden inline-flex items-center gap-1.5 rounded-xl bg-[#151C2C] border border-slate-700/70 px-3 py-2 text-xs text-slate-300"
-              >
-                <LogOut className="h-3.5 w-3.5" />
+                <Sparkles className="h-4 w-4" />
+                <span>{activeTab === "ai" ? "Back to Dashboard" : "Ask AI"}</span>
               </button>
             </div>
           </header>
@@ -298,164 +373,240 @@ export default function Finance360Page() {
             ))}
           </section>
 
-          {/* Quick Add + Recent Transactions & Goals */}
-          <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            {/* Quick Add Transaction */}
-            <div className="rounded-2xl bg-[#121826] border border-slate-800/80 p-5 space-y-4">
-              <div className="flex items-center gap-2">
-                <Plus className="h-4 w-4 text-emerald-400" />
-                <h2 className="text-sm sm:text-base font-semibold text-white">
-                  Log Transaction
-                </h2>
+          {activeTab === "ai" ? (
+            /* Multi-Agent Chat Workspace */
+            <section className="rounded-2xl bg-[#121826] border border-slate-800/80 p-4 sm:p-6 space-y-4">
+              <div className="flex flex-wrap gap-2">
+                {[
+                  "Show spending by category",
+                  "What is my total spend?",
+                  "Save $2,500 for Japan Trip",
+                  "Remember that I cap dining at $300/month",
+                ].map((sample) => (
+                  <button
+                    key={sample}
+                    type="button"
+                    onClick={() => setChatInput(sample)}
+                    className="text-xs px-3 py-1.5 rounded-full bg-[#0B0E14] hover:bg-slate-800 border border-slate-700/80 text-slate-300 transition"
+                  >
+                    {sample}
+                  </button>
+                ))}
               </div>
-              <form onSubmit={handleAddTransaction} className="space-y-3">
-                <div className="grid grid-cols-2 gap-2">
-                  {(["expense", "income"] as const).map((t) => (
-                    <button
-                      type="button"
-                      key={t}
-                      onClick={() => setKind(t)}
-                      className={`py-2 rounded-xl text-xs font-semibold capitalize border transition ${
-                        kind === t
-                          ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
-                          : "bg-[#0B0E14] border-slate-800 text-slate-400"
-                      }`}
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </div>
+
+              <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+                {messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`rounded-2xl p-3.5 border ${
+                      msg.role === "user"
+                        ? "bg-violet-950/35 border-violet-500/30 ml-6 sm:ml-16"
+                        : "bg-[#0B0E14] border-slate-800/90 mr-6 sm:mr-16"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300">
+                        {msg.role === "user" ? (
+                          <UserIcon className="h-3.5 w-3.5 text-violet-400" />
+                        ) : (
+                          <Bot className="h-3.5 w-3.5 text-emerald-400" />
+                        )}
+                        {msg.role === "user" ? "You" : "Finance360 Agent"}
+                      </span>
+                      {msg.agent_used && (
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
+                          {msg.agent_used}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm text-slate-100 whitespace-pre-line">{msg.content}</p>
+                    {msg.sql_query && (
+                      <pre className="mt-2.5 text-[11px] text-emerald-300/90 bg-[#121826] border border-slate-800 rounded-xl p-2.5 overflow-x-auto">
+                        {msg.sql_query}
+                      </pre>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <form onSubmit={handleSendPrompt} className="flex gap-2">
                 <input
                   type="text"
-                  required
-                  value={merchant}
-                  onChange={(e) => setMerchant(e.target.value)}
-                  placeholder="Merchant (e.g. Trader Joe's)"
-                  className="w-full rounded-xl bg-[#0B0E14] border border-slate-700/80 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  placeholder="Ask a question or give a command..."
+                  className="flex-1 rounded-xl bg-[#0B0E14] border border-slate-700/80 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
                 />
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="number"
-                    step="0.01"
-                    required
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    placeholder="Amount ($)"
-                    className="w-full rounded-xl bg-[#0B0E14] border border-slate-700/80 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
-                  />
-                  <select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    className="w-full rounded-xl bg-[#0B0E14] border border-slate-700/80 px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
-                  >
-                    <option>Food & Dining</option>
-                    <option>Groceries</option>
-                    <option>Transport</option>
-                    <option>Subscriptions</option>
-                    <option>Shopping</option>
-                    <option>Salary</option>
-                  </select>
-                </div>
                 <button
                   type="submit"
-                  disabled={busy}
-                  className="w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 py-2.5 text-xs sm:text-sm font-semibold text-slate-950 transition"
+                  disabled={chatSending}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 px-4 py-2.5 text-sm font-semibold text-slate-950 transition"
                 >
-                  {busy ? "Saving..." : "Save to Supabase"}
+                  <Send className="h-4 w-4" />
+                  <span>{chatSending ? "Thinking..." : "Send"}</span>
                 </button>
               </form>
-            </div>
-
-            {/* Recent Activity */}
-            <div className="rounded-2xl bg-[#121826] border border-slate-800/80 p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm sm:text-base font-semibold text-white">
-                  Recent Transactions
-                </h2>
-                <span className="text-xs text-slate-400">{transactions.length} items</span>
-              </div>
-              {transactions.length === 0 ? (
-                <p className="text-xs text-slate-400 py-6 text-center">
-                  No transactions yet. Add one or click &ldquo;Seed Demo Data&rdquo;.
-                </p>
-              ) : (
-                <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
-                  {transactions.map((tx) => {
-                    const isIncome = tx.kind === "income";
-                    return (
-                      <div
-                        key={tx.id}
-                        className="flex items-center justify-between rounded-xl bg-[#0B0E14] border border-slate-800/80 px-3.5 py-2.5"
-                      >
-                        <div>
-                          <p className="text-sm font-medium text-white">{tx.merchant}</p>
-                          <p className="text-xs text-slate-400">
-                            {tx.category} · {tx.tx_date}
-                          </p>
-                        </div>
-                        <span
-                          className={`text-sm font-semibold inline-flex items-center gap-1 ${
-                            isIncome ? "text-emerald-400" : "text-rose-400"
-                          }`}
-                        >
-                          {isIncome ? (
-                            <ArrowUpRight className="h-3.5 w-3.5" />
-                          ) : (
-                            <ArrowDownRight className="h-3.5 w-3.5" />
-                          )}
-                          ${Math.abs(Number(tx.amount)).toFixed(2)}
-                        </span>
-                      </div>
-                    );
-                  })}
+            </section>
+          ) : (
+            /* Dashboard Workspace */
+            <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              {/* Quick Add Transaction */}
+              <div className="rounded-2xl bg-[#121826] border border-slate-800/80 p-5 space-y-4">
+                <div className="flex items-center gap-2">
+                  <Plus className="h-4 w-4 text-emerald-400" />
+                  <h2 className="text-sm sm:text-base font-semibold text-white">
+                    Log Transaction
+                  </h2>
                 </div>
-              )}
-            </div>
-
-            {/* Savings Goals */}
-            <div className="rounded-2xl bg-[#121826] border border-slate-800/80 p-5 space-y-3">
-              <div className="flex items-center gap-2">
-                <TrendingUp className="h-4 w-4 text-violet-400" />
-                <h2 className="text-sm sm:text-base font-semibold text-white">
-                  Savings Goals
-                </h2>
-              </div>
-              {goals.length === 0 ? (
-                <p className="text-xs text-slate-400 py-6 text-center">
-                  No savings goals yet. Seed demo data or create one via AI Co-Pilot next!
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {goals.map((g) => {
-                    const pct = Math.min(
-                      100,
-                      Math.round((Number(g.current_amount) / Number(g.target_amount)) * 100)
-                    );
-                    return (
-                      <div
-                        key={g.id}
-                        className="rounded-xl bg-[#0B0E14] border border-slate-800/80 p-3.5 space-y-2"
+                <form onSubmit={handleAddTransaction} className="space-y-3">
+                  <div className="grid grid-cols-2 gap-2">
+                    {(["expense", "income"] as const).map((t) => (
+                      <button
+                        type="button"
+                        key={t}
+                        onClick={() => setKind(t)}
+                        className={`py-2 rounded-xl text-xs font-semibold capitalize border transition ${
+                          kind === t
+                            ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                            : "bg-[#0B0E14] border-slate-800 text-slate-400"
+                        }`}
                       >
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-semibold text-white">{g.title}</span>
-                          <span className="text-slate-400">
-                            ${Number(g.current_amount).toLocaleString()} / $
-                            {Number(g.target_amount).toLocaleString()}
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={merchant}
+                    onChange={(e) => setMerchant(e.target.value)}
+                    placeholder="Merchant (e.g. Trader Joe's)"
+                    className="w-full rounded-xl bg-[#0B0E14] border border-slate-700/80 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="number"
+                      step="0.01"
+                      required
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value)}
+                      placeholder="Amount ($)"
+                      className="w-full rounded-xl bg-[#0B0E14] border border-slate-700/80 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                    />
+                    <select
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value)}
+                      className="w-full rounded-xl bg-[#0B0E14] border border-slate-700/80 px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+                    >
+                      <option>Food & Dining</option>
+                      <option>Groceries</option>
+                      <option>Transport</option>
+                      <option>Subscriptions</option>
+                      <option>Shopping</option>
+                      <option>Salary</option>
+                    </select>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 py-2.5 text-xs sm:text-sm font-semibold text-slate-950 transition"
+                  >
+                    {busy ? "Saving..." : "Save to Supabase"}
+                  </button>
+                </form>
+              </div>
+
+              {/* Recent Activity */}
+              <div className="rounded-2xl bg-[#121826] border border-slate-800/80 p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm sm:text-base font-semibold text-white">
+                    Recent Transactions
+                  </h2>
+                  <span className="text-xs text-slate-400">{transactions.length} items</span>
+                </div>
+                {transactions.length === 0 ? (
+                  <p className="text-xs text-slate-400 py-6 text-center">
+                    No transactions yet. Add one or click &ldquo;Seed Demo Data&rdquo;.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                    {transactions.map((tx) => {
+                      const isIncome = tx.kind === "income";
+                      return (
+                        <div
+                          key={tx.id}
+                          className="flex items-center justify-between rounded-xl bg-[#0B0E14] border border-slate-800/80 px-3.5 py-2.5"
+                        >
+                          <div>
+                            <p className="text-sm font-medium text-white">{tx.merchant}</p>
+                            <p className="text-xs text-slate-400">
+                              {tx.category} · {tx.tx_date}
+                            </p>
+                          </div>
+                          <span
+                            className={`text-sm font-semibold inline-flex items-center gap-1 ${
+                              isIncome ? "text-emerald-400" : "text-rose-400"
+                            }`}
+                          >
+                            {isIncome ? (
+                              <ArrowUpRight className="h-3.5 w-3.5" />
+                            ) : (
+                              <ArrowDownRight className="h-3.5 w-3.5" />
+                            )}
+                            ${Math.abs(Number(tx.amount)).toFixed(2)}
                           </span>
                         </div>
-                        <div className="h-2 w-full rounded-full bg-slate-800 overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-emerald-400 transition-all"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Savings Goals */}
+              <div className="rounded-2xl bg-[#121826] border border-slate-800/80 p-5 space-y-3">
+                <div className="flex items-center gap-2">
+                  <TrendingUp className="h-4 w-4 text-violet-400" />
+                  <h2 className="text-sm sm:text-base font-semibold text-white">
+                    Savings Goals
+                  </h2>
                 </div>
-              )}
-            </div>
-          </section>
+                {goals.length === 0 ? (
+                  <p className="text-xs text-slate-400 py-6 text-center">
+                    No savings goals yet. Seed demo data or ask AI Co-Pilot to create one!
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {goals.map((g) => {
+                      const pct = Math.min(
+                        100,
+                        Math.round((Number(g.current_amount) / Number(g.target_amount)) * 100)
+                      );
+                      return (
+                        <div
+                          key={g.id}
+                          className="rounded-xl bg-[#0B0E14] border border-slate-800/80 p-3.5 space-y-2"
+                        >
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-semibold text-white">{g.title}</span>
+                            <span className="text-slate-400">
+                              ${Number(g.current_amount).toLocaleString()} / $
+                              {Number(g.target_amount).toLocaleString()}
+                            </span>
+                          </div>
+                          <div className="h-2 w-full rounded-full bg-slate-800 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-emerald-400 transition-all"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
         </div>
       </main>
 
