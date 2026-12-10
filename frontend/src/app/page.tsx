@@ -5,6 +5,8 @@ import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import AuthCard from "@/components/AuthCard";
 import ReceiptScanner from "@/components/ReceiptScanner";
+import FinanceCharts from "@/components/FinanceCharts";
+import SubscriptionsPanel from "@/components/SubscriptionsPanel";
 import {
   LayoutDashboard,
   Receipt,
@@ -452,6 +454,14 @@ export default function Finance360Page() {
             </section>
           ) : (
             /* Dashboard Workspace */
+            <div className="space-y-4">
+              <FinanceCharts transactions={transactions} />
+              <SubscriptionsPanel
+                userId={user.id}
+                transactions={transactions}
+                onSaved={loadWorkspace}
+              />
+            </div>
             <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               {/* Quick Add Transaction */}
               <div className="rounded-2xl bg-[#121826] border border-slate-800/80 p-5 space-y-4">
@@ -637,4 +647,5 @@ export default function Finance360Page() {
     </div>
   );
 }
+
 
