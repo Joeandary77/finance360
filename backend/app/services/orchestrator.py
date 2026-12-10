@@ -12,24 +12,52 @@ def get_supabase_admin() -> Client:
 
 def classify_intent(message: str) -> str:
     text = message.lower().strip()
-    if any(k in text for k in ["create goal", "new goal", "save for", "remember that", "my rule"]):
+    if any(
+        k in text
+        for k in [
+            "create goal",
+            "new goal",
+            "save for",
+            "save $",
+            "remember that",
+            "my rule",
+        ]
+    ):
         return "action_tool"
     if any(
         k in text
         for k in [
             "how much",
+            "total spend",
             "total spent",
             "spend on",
             "spending",
+            "spend",
             "income",
             "transactions",
             "category",
+            "categories",
             "top merchant",
             "average",
+            "balance",
+            "accounts",
         ]
     ):
         return "sql_analytics"
-    if any(k in text for k in ["rule", "memory", "budget tip", "guideline", "goal progress", "what did i say"]):
+    if any(
+        k in text
+        for k in [
+            "rule",
+            "memory",
+            "budget tip",
+            "guideline",
+            "goal",
+            "goals",
+            "subscription",
+            "subscriptions",
+            "what did i say",
+        ]
+    ):
         return "rag_memory"
     return "general_finance"
 
