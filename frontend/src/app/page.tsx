@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import AuthCard from "@/components/AuthCard";
+import ReceiptScanner from "@/components/ReceiptScanner";
 import {
   LayoutDashboard,
   Receipt,
@@ -373,7 +374,9 @@ export default function Finance360Page() {
             ))}
           </section>
 
-          {activeTab === "ai" ? (
+          {activeTab === "scan" ? (
+            <ReceiptScanner userId={user.id} onSaved={loadWorkspace} />
+          ) : activeTab === "ai" ? (
             /* Multi-Agent Chat Workspace */
             <section className="rounded-2xl bg-[#121826] border border-slate-800/80 p-4 sm:p-6 space-y-4">
               <div className="flex flex-wrap gap-2">
@@ -634,3 +637,4 @@ export default function Finance360Page() {
     </div>
   );
 }
+

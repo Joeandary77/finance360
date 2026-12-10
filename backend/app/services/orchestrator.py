@@ -1,0 +1,220 @@
+﻿import re
+from typing import Any
+import psycopg
+from supabase import create_client, Client
+from app.config import settings
+
+
+def get_supabase_admin() -> Client:
+    key = settings.supabase_service_role_key or settings.supabase_anon_key
+    return create_client(settings.supabase_url, key)
+
+
+def classify_intent(message: str) -> str:
+    text = message.lower().strip()
+    if any(k in text for k in ["create goal", "new goal", "save for", "remember that", "my rule"]):
+        return "action_tool"
+    if any(
+        k in text
+        for k in [
+            "how much",
+            "total spent",
+            "spend on",
+            "spending",
+            "income",
+            "transactions",
+            "category",
+            "top merchant",
+            "average",
+        ]
+    ):
+        return "sql_analytics"
+    if any(k in text for k in ["rule", "memory", "budget tip", "guideline", "goal progress", "what did i say"]):
+        return "rag_memory"
+    return "general_finance"
+
+
+def is_safe_select_sql(sql: str) -> bool:
+    cleaned = sql.strip().rstrip(";").strip()
+    if not cleaned.lower().startswith("select "):
+        return False
+    forbidden = r"\b(insert|update|delete|drop|alter|truncate|create|grant|revoke|copy|pg_sleep|information_schema|pg_catalog)\b"
+    if re.search(forbidden, cleaned.lower()):
+        return False
+    if ";" in cleaned:
+        return False
+    return True
+
+
+def build_scoped_sql(message: str, user_id: str) -> str:
+    text = message.lower()
+    safe_uid = user_id.replace("'", "")
+
+    if "category" in text or "breakdown" in text:
+        return (
+            f"SELECT category, ROUND(SUM(ABS(amount))::numeric, 2) AS total_spent, COUNT(*) AS tx_count "
+            f"FROM public.transactions "
+            f"WHERE user_id = '{safe_uid}'::uuid AND kind = 'expense' "
+            f"GROUP BY category ORDER BY total_spent DESC LIMIT 10"
+        )
+
+    if "merchant" in text:
+        return (
+            f"SELECT merchant, ROUND(SUM(ABS(amount))::numeric, 2) AS total_spent, COUNT(*) AS visits "
+            f"FROM public.transactions "
+            f"WHERE user_id = '{safe_uid}'::uuid AND kind = 'expense' "
+            f"GROUP BY merchant ORDER BY total_spent DESC LIMIT 10"
+        )
+
+    if "income" in text:
+        return (
+            f"SELECT COALESCE(ROUND(SUM(ABS(amount))::numeric, 2), 0) AS total_income, COUNT(*) AS tx_count "
+            f"FROM public.transactions "
+            f"WHERE user_id = '{safe_uid}'::uuid AND kind = 'income'"
+        )
+
+    return (
+        f"SELECT COALESCE(ROUND(SUM(ABS(amount))::numeric, 2), 0) AS total_spend, COUNT(*) AS tx_count "
+        f"FROM public.transactions "
+        f"WHERE user_id = '{safe_uid}'::uuid AND kind = 'expense'"
+    )
+
+
+def run_readonly_sql(sql: str) -> list[dict[str, Any]]:
+    if not is_safe_select_sql(sql):
+        raise ValueError("Generated SQL failed read-only safety validation.")
+    if not settings.supabase_db_url:
+        return []
+
+    with psycopg.connect(settings.supabase_db_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SET TRANSACTION READ ONLY;")
+            cur.execute(sql)
+            columns = [desc[0] for desc in cur.description or []]
+            rows = cur.fetchall()
+            return [dict(zip(columns, row)) for row in rows]
+
+
+def handle_action(message: str, user_id: str) -> tuple[str, dict[str, Any] | None]:
+    sb = get_supabase_admin()
+    lower = message.lower()
+
+    goal_match = re.search(
+        r"(?:create goal|save)\s+\$?([\d,]+(?:\.\d{1,2})?)\s+(?:for|toward)\s+(.+)",
+        message,
+        re.I,
+    )
+    if goal_match:
+        target = float(goal_match.group(1).replace(",", ""))
+        title = goal_match.group(2).strip().rstrip(".")
+        res = (
+            sb.table("savings_goals")
+            .insert(
+                {
+                    "user_id": user_id,
+                    "title": title.title(),
+                    "target_amount": target,
+                    "current_amount": 0,
+                    "accent_color": "#10B981",
+                }
+            )
+            .execute()
+        )
+        created = res.data[0] if res.data else {"title": title.title(), "target_amount": target}
+        return f"Created savings goal **{title.title()}** with a target of **${target:,.2f}**.", created
+
+    if "remember that" in lower or "my rule" in lower:
+        content = re.sub(r"^(?:please\s+)?(?:remember that|my rule[:\s]*)", "", message, flags=re.I).strip()
+        source_type = "rule" if "rule" in lower else "memory"
+        res = (
+            sb.table("financial_memories")
+            .insert({"user_id": user_id, "source_type": source_type, "content": content})
+            .execute()
+        )
+        saved = res.data[0] if res.data else {"content": content}
+        return f"Saved to your financial memory ({source_type}): *\"{content}\"*", saved
+
+    return (
+        "I can create savings goals (e.g., *\"Save $2,500 for Japan Trip\"*) or save financial rules "
+        "(e.g., *\"Remember that I cap dining at $300/month\"*).",
+        None,
+    )
+
+
+def handle_memory_lookup(user_id: str) -> tuple[str, list[dict[str, Any]]]:
+    sb = get_supabase_admin()
+    res = (
+        sb.table("financial_memories")
+        .select("id, source_type, content, created_at")
+        .eq("user_id", user_id)
+        .order("created_at", desc=True)
+        .limit(8)
+        .execute()
+    )
+    items = res.data or []
+    if not items:
+        return "You haven't saved any financial memories or budget rules yet.", []
+    lines = [f"- [{item.get('source_type', 'memory')}] {item.get('content', '')}" for item in items]
+    return "Here are your saved financial memories & rules:\n" + "\n".join(lines), items
+
+
+def process_chat_message(user_id: str, message: str) -> dict[str, Any]:
+    intent = classify_intent(message)
+    sb = get_supabase_admin()
+
+    try:
+        sb.table("chat_messages").insert({"user_id": user_id, "role": "user", "content": message}).execute()
+    except Exception:
+        pass
+
+    sql_query: str | None = None
+    data: Any = None
+
+    if intent == "sql_analytics":
+        sql_query = build_scoped_sql(message, user_id)
+        try:
+            rows = run_readonly_sql(sql_query)
+            data = rows
+            if rows:
+                summary_parts = [", ".join(f"{k}: {v}" for k, v in row.items()) for row in rows]
+                reply = "Here is what I found from your transactions:\n" + "\n".join(
+                    f"- {part}" for part in summary_parts
+                )
+            else:
+                reply = "No matching transaction records were found yet. Try seeding demo data or logging a transaction."
+        except Exception as exc:
+            reply = f"Could not run SQL analytics query: {exc}"
+
+    elif intent == "action_tool":
+        reply, data = handle_action(message, user_id)
+
+    elif intent == "rag_memory":
+        reply, data = handle_memory_lookup(user_id)
+
+    else:
+        reply = (
+            "I'm your **Finance360 Multi-Agent Co-Pilot**. Ask me:\n"
+            "- **Analytics (Text-to-SQL):** *\"Show spending by category\"* or *\"What is my total spend?\"*\n"
+            "- **Actions (Function Calling):** *\"Save $3,000 for Emergency Fund\"* or *\"Remember that I review subscriptions monthly\"*\n"
+            "- **Memory & Rules:** *\"What are my saved rules?\"*"
+        )
+
+    try:
+        sb.table("chat_messages").insert(
+            {
+                "user_id": user_id,
+                "role": "assistant",
+                "agent_used": intent,
+                "content": reply,
+                "metadata": {"sql_query": sql_query},
+            }
+        ).execute()
+    except Exception:
+        pass
+
+    return {
+        "agent_used": intent,
+        "reply": reply,
+        "sql_query": sql_query,
+        "data": data,
+    }
