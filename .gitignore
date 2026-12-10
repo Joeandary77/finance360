@@ -1,0 +1,27 @@
+﻿# Environment & secrets (never commit real keys!)
+.env
+.env.local
+.env*.local
+*.pem
+
+# Python / FastAPI
+backend/__pycache__/
+backend/**/__pycache__/
+backend/.venv/
+backend/venv/
+backend/.pytest_cache/
+backend/*.egg-info/
+backend/.coverage
+
+# Next.js / Node
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/build/
+frontend/.turbo/
+frontend/next-env.d.ts
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/settings.json
