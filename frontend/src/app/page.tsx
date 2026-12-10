@@ -461,8 +461,7 @@ export default function Finance360Page() {
                 transactions={transactions}
                 onSaved={loadWorkspace}
               />
-            </div>
-            <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               {/* Quick Add Transaction */}
               <div className="rounded-2xl bg-[#121826] border border-slate-800/80 p-5 space-y-4">
                 <div className="flex items-center gap-2">
@@ -619,6 +618,7 @@ export default function Finance360Page() {
                 )}
               </div>
             </section>
+            </div>
           )}
         </div>
       </main>
