@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { Camera, CheckCircle2, Loader2, Upload } from "lucide-react";
+import { Camera, CheckCircle2, AlertCircle, Loader2, Upload } from "lucide-react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -16,6 +16,7 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
   const [scanning, setScanning] = useState(false);
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [isError, setIsError] = useState(false);
 
   const [receiptPath, setReceiptPath] = useState<string | null>(null);
   const [merchant, setMerchant] = useState("");
@@ -29,6 +30,7 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
     if (!file) return;
     setScanning(true);
     setStatusMsg(null);
+    setIsError(false);
 
     try {
       const formData = new FormData();
@@ -54,6 +56,7 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
       setConfidence(data.confidence);
       setStatusMsg("Receipt uploaded & extracted! Review fields below and save.");
     } catch (err: unknown) {
+      setIsError(true);
       setStatusMsg(err instanceof Error ? err.message : "Error scanning receipt.");
     } finally {
       setScanning(false);
@@ -64,24 +67,41 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
     e.preventDefault();
     if (!merchant.trim() || !amount) return;
     setSaving(true);
+    setStatusMsg(null);
+    setIsError(false);
 
     const numeric = Math.abs(parseFloat(amount));
-    await supabase.from("transactions").insert({
+    const normalizedDate = /^\d{4}-\d{2}-\d{2}$/.test(txDate)
+      ? txDate
+      : new Date().toISOString().slice(0, 10);
+
+    const payload: Record<string, unknown> = {
       user_id: userId,
       merchant: merchant.trim(),
       category,
       amount: -numeric,
       kind: "expense",
-      tx_date: txDate || new Date().toISOString().slice(0, 10),
-      receipt_path: receiptPath,
-    });
+      tx_date: normalizedDate,
+    };
+    if (receiptPath) {
+      payload.receipt_path = receiptPath;
+    }
+
+    const { error } = await supabase.from("transactions").insert(payload);
+
+    if (error) {
+      setIsError(true);
+      setStatusMsg(`Supabase insert failed: ${error.message}`);
+      setSaving(false);
+      return;
+    }
 
     setFile(null);
     setReceiptPath(null);
     setMerchant("");
     setAmount("");
     setConfidence(null);
-    setStatusMsg("Expense logged to your transactions!");
+    setStatusMsg("Expense logged to your Supabase transactions table!");
     await onSaved();
     setSaving(false);
   }
@@ -134,8 +154,18 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
       </form>
 
       {statusMsg && (
-        <div className="flex items-center gap-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-3.5 py-2.5 text-xs text-emerald-200">
-          <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+        <div
+          className={`flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-xs border ${
+            isError
+              ? "bg-rose-500/10 border-rose-500/30 text-rose-200"
+              : "bg-emerald-500/10 border-emerald-500/30 text-emerald-200"
+          }`}
+        >
+          {isError ? (
+            <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+          )}
           <span>{statusMsg}</span>
         </div>
       )}
