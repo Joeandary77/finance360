@@ -1,6 +1,6 @@
-﻿"use client";
+"use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, useMemo, type FormEvent } from "react";
 import {
   Pencil,
   Trash2,
@@ -58,6 +58,111 @@ export default function TransactionsPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [sortBy, setSortBy] = useState("newest");
+  const [page, setPage] = useState(1);
+
+  const PAGE_SIZE = 10;
+
+  const categories = useMemo(
+    () =>
+      Array.from(
+        new Set(transactions.map((tx) => tx.category))
+      ).sort(),
+    [transactions]
+  );
+
+  const filteredTransactions = useMemo(() => {
+    const query = search.trim().toLowerCase();
+
+    return transactions
+      .filter((tx) => {
+        const matchesSearch =
+          !query ||
+          tx.merchant.toLowerCase().includes(query) ||
+          tx.category.toLowerCase().includes(query);
+
+        const matchesType =
+          typeFilter === "all" || tx.kind === typeFilter;
+
+        const matchesCategory =
+          !categoryFilter || tx.category === categoryFilter;
+
+        const matchesFrom =
+          !fromDate || tx.tx_date >= fromDate;
+
+        const matchesTo =
+          !toDate || tx.tx_date <= toDate;
+
+        return (
+          matchesSearch &&
+          matchesType &&
+          matchesCategory &&
+          matchesFrom &&
+          matchesTo
+        );
+      })
+      .sort((a, b) => {
+        switch (sortBy) {
+          case "oldest":
+            return a.tx_date.localeCompare(b.tx_date);
+
+          case "highest":
+            return Math.abs(Number(b.amount)) -
+              Math.abs(Number(a.amount));
+
+          case "lowest":
+            return Math.abs(Number(a.amount)) -
+              Math.abs(Number(b.amount));
+
+          default:
+            return b.tx_date.localeCompare(a.tx_date);
+        }
+      });
+  }, [
+    transactions,
+    search,
+    typeFilter,
+    categoryFilter,
+    fromDate,
+    toDate,
+    sortBy,
+  ]);
+
+  const pageCount = Math.max(
+    1,
+    Math.ceil(filteredTransactions.length / PAGE_SIZE)
+  );
+
+  const currentPage = Math.min(page, pageCount);
+
+  const visibleTransactions = filteredTransactions.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE
+  );
+
+  const hasFilters =
+    search !== "" ||
+    typeFilter !== "all" ||
+    categoryFilter !== "" ||
+    fromDate !== "" ||
+    toDate !== "" ||
+    sortBy !== "newest";
+
+  function resetFilters() {
+    setSearch("");
+    setTypeFilter("all");
+    setCategoryFilter("");
+    setFromDate("");
+    setToDate("");
+    setSortBy("newest");
+    setPage(1);
+  }
 
   function startEditing(tx: Transaction) {
     setEditing(tx);
@@ -161,13 +266,175 @@ export default function TransactionsPanel({
     <section className="min-w-0 rounded-2xl border border-f360-border bg-f360-panel p-4 sm:p-5 space-y-4">
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-semibold text-f360-text">
-          Recent Transactions
+          Transaction History
         </h2>
 
         <span className="shrink-0 text-xs text-f360-muted">
-          {transactions.length} items
+          {filteredTransactions.length} of {transactions.length}
         </span>
       </div>
+
+      <div className="min-w-0 space-y-3 rounded-xl border border-f360-border bg-f360-bg p-3">
+
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-f360-text">
+            Search and filters
+          </h3>
+
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="min-h-10 text-xs font-medium text-f360-green"
+            >
+              Reset filters
+            </button>
+          )}
+        </div>
+
+        <input
+          type="search"
+          aria-label="Search transactions"
+          placeholder="Search merchant or category..."
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
+          className={inputStyle}
+        />
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {[
+            ["all", "All"],
+            ["income", "Income"],
+            ["expense", "Expenses"],
+            ["transfer", "Transfers"],
+          ].map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={typeFilter === value}
+              onClick={() => {
+                setTypeFilter(value);
+                setPage(1);
+              }}
+              className={`min-h-11 rounded-xl px-2 text-xs font-medium transition ${
+                typeFilter === value
+                  ? "bg-emerald-700 text-white"
+                  : "border border-f360-border text-f360-secondary hover:bg-f360-surface"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label className="min-w-0 space-y-1">
+            <span className="text-xs text-f360-muted">
+              Category
+            </span>
+            <select
+              value={categoryFilter}
+              onChange={(e) => {
+                setCategoryFilter(e.target.value);
+                setPage(1);
+              }}
+              className={inputStyle}
+            >
+              <option value="">All categories</option>
+
+              {categories.map((category) => (
+                <option key={category} value={category}>
+                  {category}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="min-w-0 space-y-1">
+            <span className="text-xs text-f360-muted">
+              Sort by
+            </span>
+            <select
+              value={sortBy}
+              onChange={(e) => {
+                setSortBy(e.target.value);
+                setPage(1);
+              }}
+              className={inputStyle}
+            >
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="highest">Highest amount</option>
+              <option value="lowest">Lowest amount</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label className="min-w-0 space-y-1">
+            <span className="text-xs text-f360-muted">
+              From date
+            </span>
+            <input
+              type="date"
+              value={fromDate}
+              max={toDate || undefined}
+              onChange={(e) => {
+                setFromDate(e.target.value);
+                setPage(1);
+              }}
+              className={inputStyle}
+            />
+          </label>
+
+          <label className="min-w-0 space-y-1">
+            <span className="text-xs text-f360-muted">
+              To date
+            </span>
+            <input
+              type="date"
+              value={toDate}
+              min={fromDate || undefined}
+              onChange={(e) => {
+                setToDate(e.target.value);
+                setPage(1);
+              }}
+              className={inputStyle}
+            />
+          </label>
+        </div>
+
+        {fromDate && toDate && fromDate > toDate && (
+          <p role="alert" className="text-xs text-f360-red">
+            The end date must be on or after the start date.
+          </p>
+        )}
+
+      </div>
+
+      {transactions.length > 0 &&
+        filteredTransactions.length === 0 && (
+          <div className="rounded-xl border border-dashed border-f360-border p-6 text-center">
+            <p className="font-medium text-f360-text">
+              No matching transactions
+            </p>
+
+            <p className="mt-1 text-sm text-f360-muted">
+              Try another search or reset your filters.
+            </p>
+
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="mt-3 min-h-11 text-sm font-medium text-f360-green"
+            >
+              Clear filters
+            </button>
+          </div>
+        )}
 
       {success && (
         <p role="status" className="rounded-xl bg-emerald-500/10 p-3 text-sm text-f360-green">
@@ -188,7 +455,7 @@ export default function TransactionsPanel({
       )}
 
       <div className="space-y-3">
-        {transactions.map((tx) => {
+        {visibleTransactions.map((tx) => {
           const isIncome = tx.kind === "income";
           const isTransfer = tx.kind === "transfer";
           const isNegative = Number(tx.amount) < 0;
@@ -418,6 +685,56 @@ export default function TransactionsPanel({
           );
         })}
       </div>
+
+      {filteredTransactions.length > 0 && (
+        <div className="space-y-3 border-t border-f360-border pt-4">
+
+          <p className="text-center text-xs text-f360-muted">
+            Showing {(currentPage - 1) * PAGE_SIZE + 1}
+            {" - "}
+            {Math.min(
+              currentPage * PAGE_SIZE,
+              filteredTransactions.length
+            )}
+            {" of "}
+            {filteredTransactions.length} transactions
+          </p>
+
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              disabled={currentPage <= 1 || busy}
+              onClick={() => {
+                setEditing(null);
+                setDeletingId(null);
+                setError("");
+                setPage(currentPage - 1);
+              }}
+              className="min-h-11 rounded-xl border border-f360-border px-3 text-sm text-f360-secondary disabled:opacity-40"
+            >
+              Previous
+            </button>
+
+            <span className="text-xs text-f360-muted">
+              {currentPage} / {pageCount}
+            </span>
+
+            <button
+              type="button"
+              disabled={currentPage >= pageCount || busy}
+              onClick={() => {
+                setEditing(null);
+                setDeletingId(null);
+                setError("");
+                setPage(currentPage + 1);
+              }}
+              className="min-h-11 rounded-xl border border-f360-border px-3 text-sm text-f360-secondary disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

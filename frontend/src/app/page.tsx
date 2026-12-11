@@ -71,6 +71,9 @@ export default function Finance360Page() {
   const [activeTab, setActiveTab] = useState<NavTab>("overview");
 
   const [transactions, setTransactions] = useState<TransactionRow[]>([]);
+  const [workspaceError, setWorkspaceError] = useState("");
+  const workspaceRequest = useRef(0);
+
   const [goals, setGoals] = useState<GoalRow[]>([]);
   const [busy, setBusy] = useState(false);
 
@@ -153,21 +156,69 @@ export default function Finance360Page() {
   }, []);
 
   const loadWorkspace = useCallback(async () => {
-    if (!user) return;
-    const [txRes, goalRes] = await Promise.all([
-      supabase
-        .from("transactions")
-        .select("id, merchant, category, amount, kind, tx_date")
-        .order("tx_date", { ascending: false })
-        .limit(25),
-      supabase
-        .from("savings_goals")
-        .select("id, title, target_amount, current_amount, accent_color, target_date")
-        .order("created_at", { ascending: true }),
-    ]);
+    const requestId = ++workspaceRequest.current;
 
-    if (txRes.data) setTransactions(txRes.data as TransactionRow[]);
-    if (goalRes.data) setGoals(goalRes.data as GoalRow[]);
+    if (!user) return;
+
+    const userId = user.id;
+
+    async function fetchAllTransactions() {
+      const batchSize = 500;
+      const allTransactions: TransactionRow[] = [];
+      let offset = 0;
+
+      while (true) {
+        const { data, error } = await supabase
+          .from("transactions")
+          .select("id, merchant, category, amount, kind, tx_date")
+          .eq("user_id", userId)
+          .order("tx_date", { ascending: false })
+          .order("id", { ascending: false })
+          .range(offset, offset + batchSize - 1);
+
+        if (error) {
+          throw new Error(error.message);
+        }
+
+        if (!data || data.length === 0) break;
+
+        allTransactions.push(...(data as TransactionRow[]));
+        offset += data.length;
+      }
+
+      return allTransactions;
+    }
+
+    try {
+      const [allTransactions, goalRes] = await Promise.all([
+        fetchAllTransactions(),
+        supabase
+          .from("savings_goals")
+          .select("id, title, target_amount, current_amount, accent_color, target_date")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: true }),
+      ]);
+
+      if (requestId !== workspaceRequest.current) return;
+
+      setTransactions(allTransactions);
+
+      if (goalRes.error) {
+        setWorkspaceError(
+          "Unable to refresh your savings goals."
+        );
+      } else {
+        setGoals((goalRes.data || []) as GoalRow[]);
+        setWorkspaceError("");
+      }
+
+    } catch {
+      if (requestId !== workspaceRequest.current) return;
+
+      setWorkspaceError(
+        "Unable to refresh your financial data. Please try again."
+      );
+    }
   }, [user]);
 
   useEffect(() => {
@@ -345,7 +396,7 @@ export default function Finance360Page() {
       highlight: true,
     },
     {
-      label: "Monthly Income",
+      label: "Total Income",
       value: `$${metrics.income.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       sub: "Recorded inflows",
       highlight: false,
@@ -434,6 +485,26 @@ export default function Finance360Page() {
               </button>
             </div>
           </header>
+
+          {workspaceError && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/25 bg-rose-500/10 p-3"
+            >
+              <p className="text-sm text-f360-red">
+                {workspaceError}
+              </p>
+
+              <button
+                type="button"
+                onClick={() => void loadWorkspace()}
+                className="min-h-11 rounded-lg border border-f360-border px-3 text-sm font-medium text-f360-text"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
 
           {transactions.length === 0 && activeTab === "overview" && (
             <button
