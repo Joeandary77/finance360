@@ -420,15 +420,21 @@ export default function Finance360Page() {
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-64 md:flex-col md:justify-start border-r border-f360-border/80 bg-f360-nav p-5">
         <div className="space-y-8">
-          <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-f360-green font-bold">
+          <button
+            type="button"
+            onClick={() => setActiveTab("overview")}
+            aria-label="Finance360 Home"
+            title="Go to Overview"
+            className="flex w-full items-center gap-2.5 rounded-xl text-left hover:opacity-80 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-emerald-500 transition cursor-pointer"
+          >
+            <span className="h-9 w-9 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-f360-green font-bold">
               360
-            </div>
-            <div>
-              <p className="font-semibold tracking-tight text-f360-text">Finance360</p>
-              <p className="text-xs text-f360-muted truncate max-w-[150px]">{user.email}</p>
-            </div>
-          </div>
+            </span>
+            <span className="min-w-0">
+              <span className="block font-semibold tracking-tight text-f360-text">Finance360</span>
+              <span className="block text-xs text-f360-muted truncate max-w-[150px]">{user.email}</span>
+            </span>
+          </button>
 
           <nav className="space-y-1.5">
             {NAV_ITEMS.filter((item) => item.id !== "ai").map((item) => {

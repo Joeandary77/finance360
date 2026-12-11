@@ -90,7 +90,7 @@ export default function FinanceCharts({
           <div className="flex items-center gap-2">
             <PieChart className="h-4 w-4 text-f360-green" />
             <h2 className="text-sm sm:text-base font-semibold text-f360-text">
-              Spending by Category
+              Actual Spending by Category
             </h2>
           </div>
           <span className="text-xs text-f360-muted">
