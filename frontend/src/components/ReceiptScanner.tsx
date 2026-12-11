@@ -26,12 +26,46 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
   const [txDate, setTxDate] = useState("");
   const [confidence, setConfidence] = useState<string | null>(null);
 
+  function handleFileSelection(
+    e: React.ChangeEvent<HTMLInputElement>
+  ) {
+    const selected = e.currentTarget.files?.[0];
+
+    e.currentTarget.value = "";
+
+    if (!selected) return;
+
+    setFile(null);
+    setReceiptPath(null);
+    setConfidence(null);
+    setMerchant("");
+    setAmount("");
+    setStatusMsg(null);
+    setIsError(false);
+
+    if (selected.size === 0) {
+      setIsError(true);
+      setStatusMsg("This file is empty. Please choose another receipt.");
+      return;
+    }
+
+    setFile(selected);
+  }
+
   async function handleScan(e: React.FormEvent) {
     e.preventDefault();
-    if (!file) return;
+    if (!file || scanning || saving) return;
+    setReceiptPath(null);
+    setConfidence(null);
     setScanning(true);
     setStatusMsg(null);
     setIsError(false);
+
+    const controller = new AbortController();
+    const timeout = window.setTimeout(
+      () => controller.abort(),
+      90000
+    );
 
     try {
       const formData = new FormData();
@@ -42,6 +76,7 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
         method: "POST",
         headers: await getAuthHeaders(userId),
         body: formData,
+        signal: controller.signal,
       });
 
       if (!res.ok) {
@@ -60,8 +95,23 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
       setStatusMsg("Receipt uploaded & extracted! Review fields below and save.");
     } catch (err: unknown) {
       setIsError(true);
-      setStatusMsg(err instanceof Error ? err.message : "Error scanning receipt.");
+      if (controller.signal.aborted) {
+        setStatusMsg(
+          "The scan took too long. Please try again."
+        );
+      } else if (err instanceof TypeError) {
+        setStatusMsg(
+          "Could not upload your receipt. Check your internet connection and try again."
+        );
+      } else {
+        setStatusMsg(
+          err instanceof Error
+            ? err.message
+            : "Unable to scan your receipt. Please try again."
+        );
+      }
     } finally {
+      window.clearTimeout(timeout);
       setScanning(false);
     }
   }
@@ -129,32 +179,111 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
       </div>
 
       <form onSubmit={handleScan} className="space-y-3">
-        <label className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-700 bg-[#0B0E14] hover:border-emerald-500/60 p-6 cursor-pointer transition text-center">
-          <Upload className="h-6 w-6 text-emerald-400 mb-2" />
-          <span className="text-sm font-medium text-slate-200">
-            {file ? file.name : "Tap to take photo or choose receipt image"}
-          </span>
-          <span className="text-xs text-slate-500 mt-1">
-            Tip: Naming a test file like &ldquo;Starbucks_14.75.jpg&rdquo; tests fallback parsing too
-          </span>
-          <input
-            type="file"
-            accept="image/*,.pdf"
-            capture="environment"
-            className="hidden"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          />
-        </label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="min-w-0 min-h-28 flex flex-col items-center justify-center rounded-2xl border border-slate-700 bg-[#0B0E14] hover:border-emerald-500 p-3 cursor-pointer text-center focus-within:ring-2 focus-within:ring-emerald-500">
+            <Camera className="h-7 w-7 text-emerald-400 mb-2" />
+
+            <span className="text-sm font-semibold text-white">
+              Take photo
+            </span>
+
+            <span className="text-xs text-slate-400 mt-1">
+              Use camera
+            </span>
+
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              aria-label="Take a receipt photo"
+              className="sr-only"
+              disabled={scanning || saving}
+              onChange={handleFileSelection}
+            />
+          </label>
+
+          <label className="min-w-0 min-h-28 flex flex-col items-center justify-center rounded-2xl border border-slate-700 bg-[#0B0E14] hover:border-violet-500 p-3 cursor-pointer text-center focus-within:ring-2 focus-within:ring-violet-500">
+            <Upload className="h-7 w-7 text-violet-400 mb-2" />
+
+            <span className="text-sm font-semibold text-white">
+              Choose file
+            </span>
+
+            <span className="text-xs text-slate-400 mt-1">
+              Gallery or files
+            </span>
+
+            <input
+              type="file"
+              accept="image/*,.pdf"
+              aria-label="Choose a receipt file"
+              className="sr-only"
+              disabled={scanning || saving}
+              onChange={handleFileSelection}
+            />
+          </label>
+        </div>
+
+        {file && (
+          <div
+            role="status"
+            className="flex items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 min-w-0"
+          >
+            <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
+
+            <div className="min-w-0 flex-1">
+              <p className="text-sm text-white break-all">
+                {file.name}
+              </p>
+
+              <p className="text-xs text-slate-400 mt-1">
+                {(file.size / 1024 / 1024).toFixed(2)} MB
+                {" - Ready to scan"}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              disabled={scanning || saving}
+              onClick={() => {
+                setFile(null);
+                setReceiptPath(null);
+                setConfidence(null);
+                setStatusMsg(null);
+              }}
+              className="min-h-11 px-2 text-xs text-slate-400 hover:text-white"
+            >
+              Remove
+            </button>
+          </div>
+        )}
 
         <button
           type="submit"
-          disabled={!file || scanning}
+          disabled={!file || scanning || saving}
           className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 py-2.5 text-sm font-semibold text-white transition"
         >
           {scanning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
           <span>{scanning ? "Uploading & Extracting..." : "Upload & Scan Receipt"}</span>
         </button>
       </form>
+
+      {scanning && (
+        <div
+          role="status"
+          className="flex items-center gap-3 rounded-xl border border-violet-500/30 bg-violet-500/10 p-3"
+        >
+          <Loader2 className="h-5 w-5 shrink-0 animate-spin text-violet-400" />
+          <div>
+            <p className="text-sm font-medium text-white">
+              Processing your receipt...
+            </p>
+            <p className="text-xs text-slate-400 mt-1">
+              Uploading and extracting receipt details.
+            </p>
+          </div>
+        </div>
+      )}
 
       {statusMsg && (
         <div
@@ -169,7 +298,7 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
           ) : (
             <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
           )}
-          <span>{statusMsg}</span>
+          <span role={isError ? "alert" : "status"}>{statusMsg}</span>
         </div>
       )}
 
