@@ -305,11 +305,41 @@ export default function Finance360Page() {
     return <AuthCard />;
   }
 
+  const pageDetails: Record<NavTab, {
+    title: string;
+    subtitle: string;
+  }> = {
+    overview: {
+      title: "Financial Overview",
+      subtitle: "Your money, at a glance.",
+    },
+    transactions: {
+      title: "Activity",
+      subtitle: "Track and manage your transactions.",
+    },
+    scan: {
+      title: "Receipt Scanner",
+      subtitle: "Turn your receipts into transactions.",
+    },
+    goals: {
+      title: "Savings Goals",
+      subtitle: "Track your progress toward your goals.",
+    },
+    profile: {
+      title: "My Profile",
+      subtitle: "Manage your Finance360 account.",
+    },
+    ai: {
+      title: "AI Co-Pilot",
+      subtitle: "Your personal finance assistant.",
+    },
+  };
+
   const kpiCards = [
     {
       label: "Net Cash Flow",
       value: `$${metrics.net.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      sub: "Live from Supabase",
+      sub: "Net recorded cash flow",
       highlight: true,
     },
     {
@@ -375,21 +405,9 @@ export default function Finance360Page() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 space-y-6">
           <header className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-f360-text">
-                {activeTab === "profile"
-                  ? "My Profile"
-                  : activeTab === "ai"
-                    ? "AI Co-Pilot"
-                    : "Financial Overview"}
-              </h1>
+              <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-f360-text">{pageDetails[activeTab].title}</h1>
 
-              <p className="mt-1 text-xs sm:text-sm text-f360-muted">
-                {activeTab === "profile"
-                  ? "Manage your Finance360 account."
-                  : activeTab === "ai"
-                    ? "Your personal finance assistant."
-                    : "Your money, at a glance."}
-              </p>
+              <p className="mt-1 text-xs sm:text-sm text-f360-muted">{pageDetails[activeTab].subtitle}</p>
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
@@ -428,7 +446,7 @@ export default function Finance360Page() {
           )}
 
           {/* KPI Grid */}
-          {activeTab !== "profile" && (
+          {activeTab === "overview" && (
           <section className={`${activeTab === "ai" ? "hidden sm:grid" : "grid"} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5`}>
             {kpiCards.map((card) => (
               <div
@@ -476,16 +494,24 @@ export default function Finance360Page() {
           ) : activeTab === "scan" ? (
             <ReceiptScanner userId={user.id} onSaved={loadWorkspace} />
           ) : (
-            /* Dashboard Workspace */
-            <div className="space-y-4">
-              <FinanceCharts transactions={transactions} />
+            
+            /* Financial Workspace */
+            <div className="min-w-0 space-y-4">
+
+              {activeTab === "overview" && (
+                <div className="min-w-0 space-y-4">
+                  <FinanceCharts transactions={transactions} />
               <SubscriptionsPanel
                 userId={user.id}
                 transactions={transactions}
                 onSaved={loadWorkspace}
               />
-              <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              {/* Quick Add Transaction */}
+                </div>
+              )}
+
+              {activeTab === "transactions" && (
+                <section className="grid min-w-0 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-4">
+                  {/* Quick Add Transaction */}
               <div className="rounded-2xl bg-f360-panel border border-f360-border/80 p-5 space-y-4">
                 <div className="flex items-center gap-2">
                   <Plus className="h-4 w-4 text-f360-green" />
@@ -546,12 +572,11 @@ export default function Finance360Page() {
                     disabled={busy}
                     className="w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 py-2.5 text-xs sm:text-sm font-semibold text-slate-950 transition"
                   >
-                    {busy ? "Saving..." : "Save to Supabase"}
+                    {busy ? "Saving..." : "Save transaction"}
                   </button>
                 </form>
               </div>
-
-              {/* Recent Activity */}
+                  {/* Recent Activity */}
               <div className="rounded-2xl bg-f360-panel border border-f360-border/80 p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm sm:text-base font-semibold text-f360-text">
@@ -596,8 +621,12 @@ export default function Finance360Page() {
                   </div>
                 )}
               </div>
+                </section>
+              )}
 
-              {/* Savings Goals */}
+              {activeTab === "goals" && (
+                <section className="min-w-0 space-y-4">
+                  {/* Savings Goals */}
               <div className="rounded-2xl bg-f360-panel border border-f360-border/80 p-5 space-y-3">
                 <div className="flex items-center gap-2">
                   <TrendingUp className="h-4 w-4 text-f360-purple" />
@@ -640,7 +669,9 @@ export default function Finance360Page() {
                   </div>
                 )}
               </div>
-            </section>
+                </section>
+              )}
+
             </div>
           )}
         </div>
