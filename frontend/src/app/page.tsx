@@ -2,6 +2,7 @@
 
 import ThemeToggle from "@/components/ThemeToggle";
 import ProfilePanel from "@/components/ProfilePanel";
+import GoalsPanel from "@/components/GoalsPanel";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
@@ -17,7 +18,6 @@ import {
   ScanLine,
   PiggyBank,
   Sparkles,
-  TrendingUp,
   ArrowUpRight,
   ArrowDownRight,
   Plus,
@@ -44,6 +44,7 @@ interface GoalRow {
   target_amount: number;
   current_amount: number;
   accent_color: string | null;
+  target_date: string | null;
 }
 
 interface ChatMessage {
@@ -160,7 +161,7 @@ export default function Finance360Page() {
         .limit(25),
       supabase
         .from("savings_goals")
-        .select("id, title, target_amount, current_amount, accent_color")
+        .select("id, title, target_amount, current_amount, accent_color, target_date")
         .order("created_at", { ascending: true }),
     ]);
 
@@ -447,7 +448,7 @@ export default function Finance360Page() {
 
           {/* KPI Grid */}
           {activeTab === "overview" && (
-          <section className={`${activeTab === "ai" ? "hidden sm:grid" : "grid"} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5`}>
+          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             {kpiCards.map((card) => (
               <div
                 key={card.label}
@@ -626,49 +627,31 @@ export default function Finance360Page() {
 
               {activeTab === "goals" && (
                 <section className="min-w-0 space-y-4">
-                  {/* Savings Goals */}
-              <div className="rounded-2xl bg-f360-panel border border-f360-border/80 p-5 space-y-3">
-                <div className="flex items-center gap-2">
-                  <TrendingUp className="h-4 w-4 text-f360-purple" />
-                  <h2 className="text-sm sm:text-base font-semibold text-f360-text">
-                    Savings Goals
-                  </h2>
-                </div>
-                {goals.length === 0 ? (
-                  <p className="text-xs text-f360-muted py-6 text-center">
-                    No savings goals yet. Seed demo data or ask AI Co-Pilot to create one!
-                  </p>
-                ) : (
-                  <div className="space-y-3">
-                    {goals.map((g) => {
-                      const pct = Math.min(
-                        100,
-                        Math.round((Number(g.current_amount) / Number(g.target_amount)) * 100)
+                  <GoalsPanel
+                    key={user.id}
+                    userId={user.id}
+                    goals={goals}
+                    onUpsert={(savedGoal) => {
+                      setGoals((previous) => {
+                        const exists = previous.some(
+                          (goal) => goal.id === savedGoal.id
+                        );
+
+                        return exists
+                          ? previous.map((goal) =>
+                              goal.id === savedGoal.id
+                                ? savedGoal
+                                : goal
+                            )
+                          : [...previous, savedGoal];
+                      });
+                    }}
+                    onRemove={(id) => {
+                      setGoals((previous) =>
+                        previous.filter((goal) => goal.id !== id)
                       );
-                      return (
-                        <div
-                          key={g.id}
-                          className="rounded-xl bg-f360-bg border border-f360-border/80 p-3.5 space-y-2"
-                        >
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-semibold text-f360-text">{g.title}</span>
-                            <span className="text-f360-muted">
-                              ${Number(g.current_amount).toLocaleString()} / $
-                              {Number(g.target_amount).toLocaleString()}
-                            </span>
-                          </div>
-                          <div className="h-2 w-full rounded-full bg-f360-surface overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-emerald-400 transition-all"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+                    }}
+                  />
                 </section>
               )}
 
