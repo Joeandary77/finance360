@@ -3,6 +3,7 @@
 import ThemeToggle from "@/components/ThemeToggle";
 import ProfilePanel from "@/components/ProfilePanel";
 import GoalsPanel from "@/components/GoalsPanel";
+import TransactionsPanel from "@/components/TransactionsPanel";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
@@ -577,51 +578,29 @@ export default function Finance360Page() {
                   </button>
                 </form>
               </div>
-                  {/* Recent Activity */}
-              <div className="rounded-2xl bg-f360-panel border border-f360-border/80 p-5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm sm:text-base font-semibold text-f360-text">
-                    Recent Transactions
-                  </h2>
-                  <span className="text-xs text-f360-muted">{transactions.length} items</span>
-                </div>
-                {transactions.length === 0 ? (
-                  <p className="text-xs text-f360-muted py-6 text-center">
-                    No transactions yet. Add one or click &ldquo;Seed Demo Data&rdquo;.
-                  </p>
-                ) : (
-                  <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
-                    {transactions.map((tx) => {
-                      const isIncome = tx.kind === "income";
-                      return (
-                        <div
-                          key={tx.id}
-                          className="flex items-center justify-between rounded-xl bg-f360-bg border border-f360-border/80 px-3.5 py-2.5"
-                        >
-                          <div>
-                            <p className="text-sm font-medium text-f360-text">{tx.merchant}</p>
-                            <p className="text-xs text-f360-muted">
-                              {tx.category} · {tx.tx_date}
-                            </p>
-                          </div>
-                          <span
-                            className={`text-sm font-semibold inline-flex items-center gap-1 ${
-                              isIncome ? "text-f360-green" : "text-f360-red"
-                            }`}
-                          >
-                            {isIncome ? (
-                              <ArrowUpRight className="h-3.5 w-3.5" />
-                            ) : (
-                              <ArrowDownRight className="h-3.5 w-3.5" />
-                            )}
-                            ${Math.abs(Number(tx.amount)).toFixed(2)}
-                          </span>
-                        </div>
+                  <TransactionsPanel
+                    key={user.id}
+                    userId={user.id}
+                    transactions={transactions}
+                    onUpdate={(updated) => {
+                      setTransactions((previous) =>
+                        previous
+                          .map((tx) =>
+                            tx.id === updated.id ? updated : tx
+                          )
+                          .sort((a, b) =>
+                            b.tx_date.localeCompare(a.tx_date)
+                          )
                       );
-                    })}
-                  </div>
-                )}
-              </div>
+                      void loadWorkspace();
+                    }}
+                    onRemove={(id) => {
+                      setTransactions((previous) =>
+                        previous.filter((tx) => tx.id !== id)
+                      );
+                      void loadWorkspace();
+                    }}
+                  />
                 </section>
               )}
 
