@@ -25,3 +25,7 @@ frontend/next-env.d.ts
 .DS_Store
 Thumbs.db
 .vscode/settings.json
+
+
+# Local development server state
+.dev-processes.json
