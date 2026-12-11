@@ -1,4 +1,5 @@
-﻿import re
+import logging
+import re
 from typing import Any
 import psycopg
 from supabase import create_client, Client
@@ -8,6 +9,26 @@ from app.config import settings
 def get_supabase_admin() -> Client:
     key = settings.supabase_service_role_key or settings.supabase_anon_key
     return create_client(settings.supabase_url, key)
+
+
+def get_supabase_user(access_token: str) -> Client:
+    if not access_token:
+        raise ValueError("A user access token is required.")
+
+    sb = create_client(
+        settings.supabase_url,
+        settings.supabase_anon_key,
+    )
+
+    if callable(getattr(sb, "with_token", None)):
+        return sb.with_token(access_token)
+
+    if callable(getattr(sb.postgrest, "set_auth", None)):
+        sb.postgrest.set_auth(access_token)
+    else:
+        sb.postgrest.auth(access_token)
+
+    return sb
 
 
 def classify_intent(message: str) -> str:
@@ -123,8 +144,52 @@ def run_readonly_sql(sql: str) -> list[dict[str, Any]]:
             return [dict(zip(columns, row)) for row in rows]
 
 
-def handle_action(message: str, user_id: str) -> tuple[str, dict[str, Any] | None]:
-    sb = get_supabase_admin()
+def format_analytics_response(rows: list[dict[str, Any]]) -> str:
+    if not rows:
+        return "No matching transactions were found."
+
+    def money(value):
+        return f"${value:,.2f}"
+
+    first = rows[0]
+
+    if "total_spend" in first:
+        count = first["tx_count"]
+
+        if count == 0:
+            return "You haven't recorded any expenses yet."
+
+        noun = "transaction" if count == 1 else "transactions"
+
+        return (
+            f"You've spent a total of {money(first['total_spend'])} "
+            f"across {count} recorded {noun}."
+        )
+
+    if "total_income" in first:
+        if first["tx_count"] == 0:
+            return "You haven't recorded any income yet."
+
+        return f"Your total recorded income is {money(first['total_income'])}."
+
+    if "category" in first or "merchant" in first:
+        group = "category" if "category" in first else "merchant"
+
+        lines = [f"Here's your spending by {group} (up to 10 results):", ""]
+
+        for row in rows:
+            name = row.get(group) or "Other"
+            lines.append(f"- {name}: {money(row['total_spent'])}")
+
+        total = sum(row["total_spent"] for row in rows)
+        lines.extend(["", f"Total shown: {money(total)}"])
+
+        return "\n".join(lines)
+
+    return "I couldn't prepare a summary for these results."
+
+
+def handle_action(message: str, user_id: str, sb: Client) -> tuple[str, dict[str, Any] | None]:
     lower = message.lower()
 
     goal_match = re.search(
@@ -169,8 +234,7 @@ def handle_action(message: str, user_id: str) -> tuple[str, dict[str, Any] | Non
     )
 
 
-def handle_memory_lookup(user_id: str) -> tuple[str, list[dict[str, Any]]]:
-    sb = get_supabase_admin()
+def handle_memory_lookup(user_id: str, sb: Client) -> tuple[str, list[dict[str, Any]]]:
     res = (
         sb.table("financial_memories")
         .select("id, source_type, content, created_at")
@@ -186,9 +250,13 @@ def handle_memory_lookup(user_id: str) -> tuple[str, list[dict[str, Any]]]:
     return "Here are your saved financial memories & rules:\n" + "\n".join(lines), items
 
 
-def process_chat_message(user_id: str, message: str) -> dict[str, Any]:
+def process_chat_message(
+    user_id: str,
+    message: str,
+    access_token: str,
+) -> dict[str, Any]:
     intent = classify_intent(message)
-    sb = get_supabase_admin()
+    sb = get_supabase_user(access_token)
 
     try:
         sb.table("chat_messages").insert({"user_id": user_id, "role": "user", "content": message}).execute()
@@ -199,25 +267,23 @@ def process_chat_message(user_id: str, message: str) -> dict[str, Any]:
     data: Any = None
 
     if intent == "sql_analytics":
-        sql_query = build_scoped_sql(message, user_id)
         try:
+            sql_query = build_scoped_sql(message, user_id)
             rows = run_readonly_sql(sql_query)
             data = rows
-            if rows:
-                summary_parts = [", ".join(f"{k}: {v}" for k, v in row.items()) for row in rows]
-                reply = "Here is what I found from your transactions:\n" + "\n".join(
-                    f"- {part}" for part in summary_parts
-                )
-            else:
-                reply = "No matching transaction records were found yet. Try seeding demo data or logging a transaction."
+            reply = format_analytics_response(rows)
+
         except Exception as exc:
-            reply = f"Could not run SQL analytics query: {exc}"
+            logging.getLogger(__name__).warning(
+                "Analytics failed: %s", type(exc).__name__
+            )
+            reply = "I couldn't retrieve your spending information. Please try again."
 
     elif intent == "action_tool":
-        reply, data = handle_action(message, user_id)
+        reply, data = handle_action(message, user_id, sb)
 
     elif intent == "rag_memory":
-        reply, data = handle_memory_lookup(user_id)
+        reply, data = handle_memory_lookup(user_id, sb)
 
     else:
         reply = (
@@ -234,7 +300,7 @@ def process_chat_message(user_id: str, message: str) -> dict[str, Any]:
                 "role": "assistant",
                 "agent_used": intent,
                 "content": reply,
-                "metadata": {"sql_query": sql_query},
+                "metadata": {},
             }
         ).execute()
     except Exception:
@@ -243,6 +309,5 @@ def process_chat_message(user_id: str, message: str) -> dict[str, Any]:
     return {
         "agent_used": intent,
         "reply": reply,
-        "sql_query": sql_query,
         "data": data,
     }

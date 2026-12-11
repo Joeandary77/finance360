@@ -1,7 +1,8 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { getAuthHeaders, getApiError } from "@/lib/api-auth";
 import { Camera, CheckCircle2, AlertCircle, Loader2, Upload } from "lucide-react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -39,12 +40,14 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
 
       const res = await fetch(`${API_URL}/receipts/scan`, {
         method: "POST",
+        headers: await getAuthHeaders(userId),
         body: formData,
       });
 
       if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.detail || "Receipt scan failed.");
+        throw new Error(
+          await getApiError(res, "Receipt scan failed")
+        );
       }
 
       const data = await res.json();

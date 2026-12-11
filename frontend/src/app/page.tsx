@@ -1,8 +1,9 @@
-﻿"use client";
+"use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
+import { getAuthHeaders, getApiError } from "@/lib/api-auth";
 import AuthCard from "@/components/AuthCard";
 import ReceiptScanner from "@/components/ReceiptScanner";
 import FinanceCharts from "@/components/FinanceCharts";
@@ -48,7 +49,6 @@ interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   agent_used?: string;
-  sql_query?: string | null;
 }
 
 const NAV_ITEMS: { id: NavTab; label: string; icon: typeof LayoutDashboard }[] = [
@@ -77,6 +77,8 @@ export default function Finance360Page() {
   const [kind, setKind] = useState<"expense" | "income">("expense");
 
   // AI Co-Pilot state
+  const chatScrollRef = useRef<HTMLDivElement>(null);
+
   const [chatInput, setChatInput] = useState("");
   const [chatSending, setChatSending] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -88,6 +90,14 @@ export default function Finance360Page() {
         "Ask me about your spending by category, create a savings goal (e.g. \"Save $2,000 for Japan Trip\"), or save a budget memory.",
     },
   ]);
+
+  useEffect(() => {
+    const container = chatScrollRef.current;
+
+    if (container && activeTab === "ai") {
+      container.scrollTop = container.scrollHeight;
+    }
+  }, [messages, chatSending, activeTab]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -199,9 +209,18 @@ export default function Finance360Page() {
     try {
       const res = await fetch(`${API_URL}/ai/chat`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(await getAuthHeaders(user.id)),
+        },
         body: JSON.stringify({ user_id: user.id, message: text }),
       });
+      if (!res.ok) {
+        throw new Error(
+          await getApiError(res, "Unable to process your message")
+        );
+      }
+
       const json = await res.json();
 
       setMessages((prev) => [
@@ -211,21 +230,25 @@ export default function Finance360Page() {
           role: "assistant",
           content: json.reply || "No response returned.",
           agent_used: json.agent_used,
-          sql_query: json.sql_query,
         },
       ]);
 
       if (json.agent_used === "action_tool") {
         await loadWorkspace();
       }
-    } catch {
+    } catch (err: unknown) {
       setMessages((prev) => [
         ...prev,
         {
           id: `${Date.now()}-err`,
           role: "assistant",
           agent_used: "general_finance",
-          content: "Could not reach FastAPI on port 8000. Make sure uvicorn is running.",
+          content:
+            err instanceof TypeError
+              ? "Could not connect to the API. Please try again."
+              : err instanceof Error
+                ? err.message
+                : "An unexpected error occurred.",
         },
       ]);
     } finally {
@@ -319,16 +342,16 @@ export default function Finance360Page() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 pb-24 md:pb-10">
+      <main className="flex-1 min-w-0 pb-24 md:pb-10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 space-y-6">
           <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
               <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
-                {activeTab === "ai" ? "AI Multi-Agent Co-Pilot" : "Financial Overview"}
+                {activeTab === "ai" ? "AI Co-Pilot" : "Financial Overview"}
               </h1>
               <p className="text-xs sm:text-sm text-slate-400">
                 {activeTab === "ai"
-                  ? "Routed across Text-to-SQL analytics, actions, and financial memory."
+                  ? "Understand your spending, manage savings goals and remember budget rules."
                   : "Connected to Supabase Postgres with user-scoped RLS."}
               </p>
             </div>
@@ -354,7 +377,7 @@ export default function Finance360Page() {
           </header>
 
           {/* KPI Grid */}
-          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <section className={`${activeTab === "ai" ? "hidden sm:grid" : "grid"} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5`}>
             {kpiCards.map((card) => (
               <div
                 key={card.label}
@@ -392,21 +415,21 @@ export default function Finance360Page() {
                     key={sample}
                     type="button"
                     onClick={() => setChatInput(sample)}
-                    className="text-xs px-3 py-1.5 rounded-full bg-[#0B0E14] hover:bg-slate-800 border border-slate-700/80 text-slate-300 transition"
+                    className="text-xs min-h-11 px-3 py-2 rounded-full bg-[#0B0E14] hover:bg-slate-800 border border-slate-700/80 text-slate-300 transition"
                   >
                     {sample}
                   </button>
                 ))}
               </div>
 
-              <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+              <div ref={chatScrollRef} className="space-y-3 max-h-[45dvh] sm:max-h-96 overflow-y-auto pr-1 min-w-0">
                 {messages.map((msg) => (
                   <div
                     key={msg.id}
                     className={`rounded-2xl p-3.5 border ${
                       msg.role === "user"
-                        ? "bg-violet-950/35 border-violet-500/30 ml-6 sm:ml-16"
-                        : "bg-[#0B0E14] border-slate-800/90 mr-6 sm:mr-16"
+                        ? "bg-violet-950/35 border-violet-500/30 ml-3 sm:ml-16"
+                        : "bg-[#0B0E14] border-slate-800/90 mr-3 sm:mr-16"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 mb-1">
@@ -416,20 +439,10 @@ export default function Finance360Page() {
                         ) : (
                           <Bot className="h-3.5 w-3.5 text-emerald-400" />
                         )}
-                        {msg.role === "user" ? "You" : "Finance360 Agent"}
+                        {msg.role === "user" ? "You" : "Finance360 Co-Pilot"}
                       </span>
-                      {msg.agent_used && (
-                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
-                          {msg.agent_used}
-                        </span>
-                      )}
                     </div>
-                    <p className="text-sm text-slate-100 whitespace-pre-line">{msg.content}</p>
-                    {msg.sql_query && (
-                      <pre className="mt-2.5 text-[11px] text-emerald-300/90 bg-[#121826] border border-slate-800 rounded-xl p-2.5 overflow-x-auto">
-                        {msg.sql_query}
-                      </pre>
-                    )}
+                    <p className="text-sm text-slate-100 whitespace-pre-wrap [overflow-wrap:anywhere]">{msg.content}</p>
                   </div>
                 ))}
               </div>
@@ -439,13 +452,14 @@ export default function Finance360Page() {
                   type="text"
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
-                  placeholder="Ask a question or give a command..."
-                  className="flex-1 rounded-xl bg-[#0B0E14] border border-slate-700/80 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                  aria-label="Message Finance360 Co-Pilot"
+                  placeholder="Ask me anything..."
+                  className="flex-1 min-w-0 min-h-11 rounded-xl bg-[#0B0E14] border border-slate-700/80 px-3.5 py-2.5 text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
                 />
                 <button
                   type="submit"
                   disabled={chatSending}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 px-4 py-2.5 text-sm font-semibold text-slate-950 transition"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 min-h-11 shrink-0 px-3 sm:px-4 py-2.5 text-sm font-semibold text-slate-950 transition"
                 >
                   <Send className="h-4 w-4" />
                   <span>{chatSending ? "Thinking..." : "Send"}</span>
