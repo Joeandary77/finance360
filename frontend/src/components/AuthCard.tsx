@@ -1,4 +1,6 @@
-﻿"use client";
+"use client";
+
+import ThemeToggle from "@/components/ThemeToggle";
 
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
@@ -30,47 +32,51 @@ export default function AuthCard() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0B0E14] text-slate-100 flex items-center justify-center px-4">
-      <div className="w-full max-w-md rounded-2xl bg-[#121826] border border-slate-800/90 p-6 sm:p-8 space-y-6 shadow-2xl">
+    <div className="min-h-screen bg-f360-bg text-f360-text flex items-center justify-center px-4">
+      <div className="w-full max-w-md rounded-2xl bg-f360-panel border border-f360-border/90 p-6 sm:p-8 space-y-6 shadow-2xl">
         <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-bold">
+          <div className="h-10 w-10 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-f360-green font-bold">
             360
           </div>
           <div>
-            <h1 className="text-lg font-semibold text-white">Finance360</h1>
-            <p className="text-xs text-slate-400">AI Personal Finance Workspace</p>
+            <h1 className="text-lg font-semibold text-f360-text">Finance360</h1>
+            <p className="text-xs text-f360-muted">AI Personal Finance Workspace</p>
           </div>
         </div>
 
+        <div className="flex justify-end">
+          <ThemeToggle />
+        </div>
+
         <div className="space-y-1">
-          <h2 className="text-xl font-semibold text-white">
+          <h2 className="text-xl font-semibold text-f360-text">
             {isSignUp ? "Create your workspace" : "Sign in to your workspace"}
           </h2>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-f360-muted">
             Row-level isolated financial tracking, receipt OCR, and multi-agent AI.
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-300">Email</label>
+            <label className="text-xs font-medium text-f360-secondary">Email</label>
             <div className="relative">
-              <Mail className="h-4 w-4 text-slate-500 absolute left-3.5 top-3" />
+              <Mail className="h-4 w-4 text-f360-muted absolute left-3.5 top-3" />
               <input
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full rounded-xl bg-[#0B0E14] border border-slate-700/80 pl-10 pr-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                className="w-full rounded-xl bg-f360-bg border border-f360-input-border/80 pl-10 pr-3.5 py-2.5 text-sm text-f360-text placeholder:text-f360-muted focus:outline-none focus:border-emerald-500"
               />
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-300">Password</label>
+            <label className="text-xs font-medium text-f360-secondary">Password</label>
             <div className="relative">
-              <Lock className="h-4 w-4 text-slate-500 absolute left-3.5 top-3" />
+              <Lock className="h-4 w-4 text-f360-muted absolute left-3.5 top-3" />
               <input
                 type="password"
                 required
@@ -78,13 +84,13 @@ export default function AuthCard() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full rounded-xl bg-[#0B0E14] border border-slate-700/80 pl-10 pr-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                className="w-full rounded-xl bg-f360-bg border border-f360-input-border/80 pl-10 pr-3.5 py-2.5 text-sm text-f360-text placeholder:text-f360-muted focus:outline-none focus:border-emerald-500"
               />
             </div>
           </div>
 
           {message && (
-            <p className="text-xs rounded-xl bg-violet-500/10 border border-violet-500/30 text-violet-200 px-3 py-2">
+            <p className="text-xs rounded-xl bg-violet-500/10 border border-violet-500/30 text-f360-purple px-3 py-2">
               {message}
             </p>
           )}
@@ -98,9 +104,9 @@ export default function AuthCard() {
           </button>
         </form>
 
-        <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 text-xs">
-          <span className="text-slate-400 flex items-center gap-1.5">
-            <Sparkles className="h-3.5 w-3.5 text-violet-400" />
+        <div className="flex items-center justify-between pt-2 border-t border-f360-border/80 text-xs">
+          <span className="text-f360-muted flex items-center gap-1.5">
+            <Sparkles className="h-3.5 w-3.5 text-f360-purple" />
             100% Free-Tier Stack
           </span>
           <button
@@ -109,7 +115,7 @@ export default function AuthCard() {
               setIsSignUp(!isSignUp);
               setMessage(null);
             }}
-            className="text-emerald-400 hover:text-emerald-300 font-medium"
+            className="text-f360-green hover:text-f360-green font-medium"
           >
             {isSignUp ? "Have an account? Sign in" : "Need an account? Sign up"}
           </button>

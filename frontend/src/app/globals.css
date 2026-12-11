@@ -24,3 +24,169 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* ========================================
+   Finance360 Theme System
+   ======================================== */
+
+:root {
+  color-scheme: dark;
+
+  --f360-bg: #0B0E14;
+  --f360-panel: #121826;
+  --f360-nav: #0E131D;
+  --f360-highlight: #131B2E;
+  --f360-surface: #1E293B;
+  --f360-text: #F8FAFC;
+  --f360-secondary: #CBD5E1;
+  --f360-muted: #94A3B8;
+  --f360-border: #334155;
+  --f360-input-border: #475569;
+  --f360-green: #34D399;
+  --f360-red: #FB7185;
+  --f360-purple: #C4B5FD;
+  --f360-chat-user: #201933;
+  --f360-track: #1E293B;
+
+  --background: var(--f360-bg);
+  --foreground: var(--f360-text);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --f360-bg: #F5F7FA;
+  --f360-panel: #FFFFFF;
+  --f360-nav: #FFFFFF;
+  --f360-highlight: #ECFDF5;
+  --f360-surface: #E2E8F0;
+  --f360-text: #0F172A;
+  --f360-secondary: #334155;
+  --f360-muted: #475569;
+  --f360-border: #CBD5E1;
+  --f360-input-border: #94A3B8;
+  --f360-green: #047857;
+  --f360-red: #BE123C;
+  --f360-purple: #6D28D9;
+  --f360-chat-user: #EDE9FE;
+  --f360-track: #E2E8F0;
+}
+
+@theme inline {
+  --color-f360-bg: var(--f360-bg);
+  --color-f360-panel: var(--f360-panel);
+  --color-f360-nav: var(--f360-nav);
+  --color-f360-highlight: var(--f360-highlight);
+  --color-f360-surface: var(--f360-surface);
+  --color-f360-text: var(--f360-text);
+  --color-f360-secondary: var(--f360-secondary);
+  --color-f360-muted: var(--f360-muted);
+  --color-f360-border: var(--f360-border);
+  --color-f360-input-border: var(--f360-input-border);
+  --color-f360-green: var(--f360-green);
+  --color-f360-red: var(--f360-red);
+  --color-f360-purple: var(--f360-purple);
+  --color-f360-chat-user: var(--f360-chat-user);
+  --color-f360-on-violet: #FFFFFF;
+}
+
+body {
+  background: var(--f360-bg);
+  color: var(--f360-text);
+}
+
+.theme-light-only {
+  display: none;
+}
+
+:root[data-theme="light"] .theme-light-only {
+  display: inline-flex;
+}
+
+:root[data-theme="light"] .theme-dark-only {
+  display: none;
+}
+
+
+/* ========================================
+   Finance360 Theme System
+   ======================================== */
+
+:root {
+  color-scheme: dark;
+
+  --f360-bg: #0B0E14;
+  --f360-panel: #121826;
+  --f360-nav: #0E131D;
+  --f360-highlight: #131B2E;
+  --f360-surface: #1E293B;
+  --f360-text: #F8FAFC;
+  --f360-secondary: #CBD5E1;
+  --f360-muted: #94A3B8;
+  --f360-border: #334155;
+  --f360-input-border: #475569;
+  --f360-green: #34D399;
+  --f360-red: #FB7185;
+  --f360-purple: #C4B5FD;
+  --f360-chat-user: #201933;
+  --f360-track: #1E293B;
+
+  --background: var(--f360-bg);
+  --foreground: var(--f360-text);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --f360-bg: #F5F7FA;
+  --f360-panel: #FFFFFF;
+  --f360-nav: #FFFFFF;
+  --f360-highlight: #ECFDF5;
+  --f360-surface: #E2E8F0;
+  --f360-text: #0F172A;
+  --f360-secondary: #334155;
+  --f360-muted: #475569;
+  --f360-border: #CBD5E1;
+  --f360-input-border: #94A3B8;
+  --f360-green: #047857;
+  --f360-red: #BE123C;
+  --f360-purple: #6D28D9;
+  --f360-chat-user: #EDE9FE;
+  --f360-track: #E2E8F0;
+}
+
+@theme inline {
+  --color-f360-bg: var(--f360-bg);
+  --color-f360-panel: var(--f360-panel);
+  --color-f360-nav: var(--f360-nav);
+  --color-f360-highlight: var(--f360-highlight);
+  --color-f360-surface: var(--f360-surface);
+  --color-f360-text: var(--f360-text);
+  --color-f360-secondary: var(--f360-secondary);
+  --color-f360-muted: var(--f360-muted);
+  --color-f360-border: var(--f360-border);
+  --color-f360-input-border: var(--f360-input-border);
+  --color-f360-green: var(--f360-green);
+  --color-f360-red: var(--f360-red);
+  --color-f360-purple: var(--f360-purple);
+  --color-f360-chat-user: var(--f360-chat-user);
+  --color-f360-on-violet: #FFFFFF;
+}
+
+body {
+  background: var(--f360-bg);
+  color: var(--f360-text);
+}
+
+.theme-light-only {
+  display: none;
+}
+
+:root[data-theme="light"] .theme-light-only {
+  display: inline-flex;
+}
+
+:root[data-theme="light"] .theme-dark-only {
+  display: none;
+}
+

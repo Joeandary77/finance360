@@ -160,19 +160,19 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
   }
 
   return (
-    <div className="rounded-2xl bg-[#121826] border border-slate-800/80 p-5 sm:p-6 space-y-5">
+    <div className="rounded-2xl bg-f360-panel border border-f360-border/80 p-5 sm:p-6 space-y-5">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Camera className="h-5 w-5 text-emerald-400" />
+          <Camera className="h-5 w-5 text-f360-green" />
           <div>
-            <h2 className="text-base font-semibold text-white">AI Receipt Scanner</h2>
-            <p className="text-xs text-slate-400">
+            <h2 className="text-base font-semibold text-f360-text">AI Receipt Scanner</h2>
+            <p className="text-xs text-f360-muted">
               Snap a photo or upload a receipt to Supabase Storage & extract fields.
             </p>
           </div>
         </div>
         {confidence && (
-          <span className="text-[11px] px-2.5 py-1 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30">
+          <span className="text-[11px] px-2.5 py-1 rounded-full bg-violet-500/15 text-f360-purple border border-violet-500/30">
             {confidence}
           </span>
         )}
@@ -180,14 +180,14 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
 
       <form onSubmit={handleScan} className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
-          <label className="min-w-0 min-h-28 flex flex-col items-center justify-center rounded-2xl border border-slate-700 bg-[#0B0E14] hover:border-emerald-500 p-3 cursor-pointer text-center focus-within:ring-2 focus-within:ring-emerald-500">
-            <Camera className="h-7 w-7 text-emerald-400 mb-2" />
+          <label className="min-w-0 min-h-28 flex flex-col items-center justify-center rounded-2xl border border-f360-input-border bg-f360-bg hover:border-emerald-500 p-3 cursor-pointer text-center focus-within:ring-2 focus-within:ring-emerald-500">
+            <Camera className="h-7 w-7 text-f360-green mb-2" />
 
-            <span className="text-sm font-semibold text-white">
+            <span className="text-sm font-semibold text-f360-text">
               Take photo
             </span>
 
-            <span className="text-xs text-slate-400 mt-1">
+            <span className="text-xs text-f360-muted mt-1">
               Use camera
             </span>
 
@@ -202,14 +202,14 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
             />
           </label>
 
-          <label className="min-w-0 min-h-28 flex flex-col items-center justify-center rounded-2xl border border-slate-700 bg-[#0B0E14] hover:border-violet-500 p-3 cursor-pointer text-center focus-within:ring-2 focus-within:ring-violet-500">
-            <Upload className="h-7 w-7 text-violet-400 mb-2" />
+          <label className="min-w-0 min-h-28 flex flex-col items-center justify-center rounded-2xl border border-f360-input-border bg-f360-bg hover:border-violet-500 p-3 cursor-pointer text-center focus-within:ring-2 focus-within:ring-violet-500">
+            <Upload className="h-7 w-7 text-f360-purple mb-2" />
 
-            <span className="text-sm font-semibold text-white">
+            <span className="text-sm font-semibold text-f360-text">
               Choose file
             </span>
 
-            <span className="text-xs text-slate-400 mt-1">
+            <span className="text-xs text-f360-muted mt-1">
               Gallery or files
             </span>
 
@@ -229,14 +229,14 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
             role="status"
             className="flex items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 min-w-0"
           >
-            <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
+            <CheckCircle2 className="h-5 w-5 text-f360-green shrink-0" />
 
             <div className="min-w-0 flex-1">
-              <p className="text-sm text-white break-all">
+              <p className="text-sm text-f360-text break-all">
                 {file.name}
               </p>
 
-              <p className="text-xs text-slate-400 mt-1">
+              <p className="text-xs text-f360-muted mt-1">
                 {(file.size / 1024 / 1024).toFixed(2)} MB
                 {" - Ready to scan"}
               </p>
@@ -251,7 +251,7 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
                 setConfidence(null);
                 setStatusMsg(null);
               }}
-              className="min-h-11 px-2 text-xs text-slate-400 hover:text-white"
+              className="min-h-11 px-2 text-xs text-f360-muted hover:text-f360-text"
             >
               Remove
             </button>
@@ -261,7 +261,7 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
         <button
           type="submit"
           disabled={!file || scanning || saving}
-          className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 py-2.5 text-sm font-semibold text-white transition"
+          className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 py-2.5 text-sm font-semibold text-f360-on-violet transition"
         >
           {scanning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
           <span>{scanning ? "Uploading & Extracting..." : "Upload & Scan Receipt"}</span>
@@ -273,12 +273,12 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
           role="status"
           className="flex items-center gap-3 rounded-xl border border-violet-500/30 bg-violet-500/10 p-3"
         >
-          <Loader2 className="h-5 w-5 shrink-0 animate-spin text-violet-400" />
+          <Loader2 className="h-5 w-5 shrink-0 animate-spin text-f360-purple" />
           <div>
-            <p className="text-sm font-medium text-white">
+            <p className="text-sm font-medium text-f360-text">
               Processing your receipt...
             </p>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-f360-muted mt-1">
               Uploading and extracting receipt details.
             </p>
           </div>
@@ -289,22 +289,22 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
         <div
           className={`flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-xs border ${
             isError
-              ? "bg-rose-500/10 border-rose-500/30 text-rose-200"
-              : "bg-emerald-500/10 border-emerald-500/30 text-emerald-200"
+              ? "bg-rose-500/10 border-rose-500/30 text-f360-red"
+              : "bg-emerald-500/10 border-emerald-500/30 text-f360-green"
           }`}
         >
           {isError ? (
-            <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+            <AlertCircle className="h-4 w-4 text-f360-red shrink-0" />
           ) : (
-            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+            <CheckCircle2 className="h-4 w-4 text-f360-green shrink-0" />
           )}
           <span role={isError ? "alert" : "status"}>{statusMsg}</span>
         </div>
       )}
 
       {receiptPath && (
-        <form onSubmit={handleConfirmSave} className="space-y-3 pt-3 border-t border-slate-800">
-          <p className="text-xs font-semibold text-slate-300">Confirm Extracted Expense</p>
+        <form onSubmit={handleConfirmSave} className="space-y-3 pt-3 border-t border-f360-border">
+          <p className="text-xs font-semibold text-f360-secondary">Confirm Extracted Expense</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <input
               type="text"
@@ -312,7 +312,7 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
               value={merchant}
               onChange={(e) => setMerchant(e.target.value)}
               placeholder="Merchant"
-              className="rounded-xl bg-[#0B0E14] border border-slate-700/80 px-3.5 py-2 text-sm text-white"
+              className="rounded-xl bg-f360-bg border border-f360-input-border/80 px-3.5 py-2 text-sm text-f360-text"
             />
             <input
               type="number"
@@ -321,12 +321,12 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="Amount"
-              className="rounded-xl bg-[#0B0E14] border border-slate-700/80 px-3.5 py-2 text-sm text-white"
+              className="rounded-xl bg-f360-bg border border-f360-input-border/80 px-3.5 py-2 text-sm text-f360-text"
             />
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="rounded-xl bg-[#0B0E14] border border-slate-700/80 px-3.5 py-2 text-sm text-white"
+              className="rounded-xl bg-f360-bg border border-f360-input-border/80 px-3.5 py-2 text-sm text-f360-text"
             >
               <option>Food & Dining</option>
               <option>Groceries</option>
@@ -339,7 +339,7 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
               type="date"
               value={txDate}
               onChange={(e) => setTxDate(e.target.value)}
-              className="rounded-xl bg-[#0B0E14] border border-slate-700/80 px-3.5 py-2 text-sm text-white"
+              className="rounded-xl bg-f360-bg border border-f360-input-border/80 px-3.5 py-2 text-sm text-f360-text"
             />
           </div>
           <button

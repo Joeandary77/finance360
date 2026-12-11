@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useMemo } from "react";
 import { PieChart, BarChart3 } from "lucide-react";
@@ -85,21 +85,21 @@ export default function FinanceCharts({
   return (
     <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       {/* Spending by Category Donut */}
-      <div className="rounded-2xl bg-[#121826] border border-slate-800/80 p-5 space-y-4">
+      <div className="rounded-2xl bg-f360-panel border border-f360-border/80 p-5 space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <PieChart className="h-4 w-4 text-emerald-400" />
-            <h2 className="text-sm sm:text-base font-semibold text-white">
+            <PieChart className="h-4 w-4 text-f360-green" />
+            <h2 className="text-sm sm:text-base font-semibold text-f360-text">
               Spending by Category
             </h2>
           </div>
-          <span className="text-xs text-slate-400">
+          <span className="text-xs text-f360-muted">
             Total: ${totalSpend.toFixed(2)}
           </span>
         </div>
 
         {categories.length === 0 ? (
-          <p className="text-xs text-slate-400 py-10 text-center">
+          <p className="text-xs text-f360-muted py-10 text-center">
             Log or scan an expense to see category distribution.
           </p>
         ) : (
@@ -111,7 +111,7 @@ export default function FinanceCharts({
                   cy="65"
                   r={radius}
                   fill="transparent"
-                  stroke="#1E293B"
+                  stroke="var(--f360-track)"
                   strokeWidth="16"
                 />
                 {categories.map((cat) => {
@@ -134,8 +134,8 @@ export default function FinanceCharts({
                 })}
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-[11px] text-slate-400">Top Spend</span>
-                <span className="text-xs font-bold text-white max-w-[78px] truncate">
+                <span className="text-[11px] text-f360-muted">Top Spend</span>
+                <span className="text-xs font-bold text-f360-text max-w-[78px] truncate">
                   {categories[0]?.name}
                 </span>
               </div>
@@ -145,18 +145,18 @@ export default function FinanceCharts({
               {categories.map((cat) => (
                 <div key={cat.name} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="inline-flex items-center gap-2 text-slate-200 font-medium">
+                    <span className="inline-flex items-center gap-2 text-f360-secondary font-medium">
                       <span
                         className="h-2.5 w-2.5 rounded-full"
                         style={{ backgroundColor: cat.color }}
                       />
                       {cat.name}
                     </span>
-                    <span className="text-slate-400">
+                    <span className="text-f360-muted">
                       ${cat.value.toFixed(2)} ({cat.pct.toFixed(0)}%)
                     </span>
                   </div>
-                  <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                  <div className="h-1.5 w-full rounded-full bg-f360-surface overflow-hidden">
                     <div
                       className="h-full rounded-full"
                       style={{ width: `${cat.pct}%`, backgroundColor: cat.color }}
@@ -170,15 +170,15 @@ export default function FinanceCharts({
       </div>
 
       {/* Income vs Expense Cash Flow Bars */}
-      <div className="rounded-2xl bg-[#121826] border border-slate-800/80 p-5 space-y-4">
+      <div className="rounded-2xl bg-f360-panel border border-f360-border/80 p-5 space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <BarChart3 className="h-4 w-4 text-violet-400" />
-            <h2 className="text-sm sm:text-base font-semibold text-white">
+            <BarChart3 className="h-4 w-4 text-f360-purple" />
+            <h2 className="text-sm sm:text-base font-semibold text-f360-text">
               Cash Flow by Date
             </h2>
           </div>
-          <div className="flex items-center gap-3 text-[11px] text-slate-400">
+          <div className="flex items-center gap-3 text-[11px] text-f360-muted">
             <span className="inline-flex items-center gap-1">
               <span className="h-2 w-2 rounded-full bg-emerald-400" /> Income
             </span>
@@ -189,7 +189,7 @@ export default function FinanceCharts({
         </div>
 
         {dailyBars.length === 0 ? (
-          <p className="text-xs text-slate-400 py-10 text-center">
+          <p className="text-xs text-f360-muted py-10 text-center">
             No cash-flow activity recorded yet.
           </p>
         ) : (
@@ -214,7 +214,7 @@ export default function FinanceCharts({
                       style={{ height: `${Math.max(d.expense > 0 ? 8 : 0, expHeight)}%` }}
                     />
                   </div>
-                  <span className="text-[10px] text-slate-400 font-mono">{d.date}</span>
+                  <span className="text-[10px] text-f360-muted font-mono">{d.date}</span>
                 </div>
               );
             })}

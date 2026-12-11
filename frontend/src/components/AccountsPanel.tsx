@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
@@ -62,20 +62,20 @@ export default function AccountsPanel({
   }
 
   return (
-    <section className="rounded-2xl bg-[#121826] border border-slate-800/80 p-5 space-y-4">
+    <section className="rounded-2xl bg-f360-panel border border-f360-border/80 p-5 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Wallet className="h-4 w-4 text-emerald-400" />
+          <Wallet className="h-4 w-4 text-f360-green" />
           <div>
-            <h2 className="text-sm sm:text-base font-semibold text-white">
+            <h2 className="text-sm sm:text-base font-semibold text-f360-text">
               Accounts & Balances
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-f360-muted">
               {accounts.length} {accounts.length === 1 ? "account" : "accounts"} in Supabase
             </p>
           </div>
         </div>
-        <span className="text-xs font-semibold px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 self-start sm:self-auto">
+        <span className="text-xs font-semibold px-3 py-1 rounded-full bg-emerald-500/15 text-f360-green border border-emerald-500/30 self-start sm:self-auto">
           Total: ${totalBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
         </span>
       </div>
@@ -87,12 +87,12 @@ export default function AccountsPanel({
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Account name (e.g. Main Checking)"
-          className="flex-1 rounded-xl bg-[#0B0E14] border border-slate-700/80 px-3.5 py-2 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+          className="flex-1 rounded-xl bg-f360-bg border border-f360-input-border/80 px-3.5 py-2 text-sm text-f360-text placeholder:text-f360-muted focus:outline-none focus:border-emerald-500"
         />
         <select
           value={accountType}
           onChange={(e) => setAccountType(e.target.value)}
-          className="sm:w-36 rounded-xl bg-[#0B0E14] border border-slate-700/80 px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+          className="sm:w-36 rounded-xl bg-f360-bg border border-f360-input-border/80 px-3 py-2 text-sm text-f360-text focus:outline-none focus:border-emerald-500"
         >
           <option value="checking">Checking</option>
           <option value="savings">Savings</option>
@@ -105,7 +105,7 @@ export default function AccountsPanel({
           value={balance}
           onChange={(e) => setBalance(e.target.value)}
           placeholder="Balance ($)"
-          className="sm:w-36 rounded-xl bg-[#0B0E14] border border-slate-700/80 px-3.5 py-2 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+          className="sm:w-36 rounded-xl bg-f360-bg border border-f360-input-border/80 px-3.5 py-2 text-sm text-f360-text placeholder:text-f360-muted focus:outline-none focus:border-emerald-500"
         />
         <button
           type="submit"
@@ -118,7 +118,7 @@ export default function AccountsPanel({
       </form>
 
       {errorMsg && (
-        <p className="text-xs text-rose-400">Error: {errorMsg}</p>
+        <p className="text-xs text-f360-red">Error: {errorMsg}</p>
       )}
 
       {accounts.length > 0 && (
@@ -126,15 +126,15 @@ export default function AccountsPanel({
           {accounts.map((acc) => (
             <div
               key={acc.id}
-              className="flex items-center justify-between rounded-xl bg-[#0B0E14] border border-slate-800/80 px-3.5 py-2.5"
+              className="flex items-center justify-between rounded-xl bg-f360-bg border border-f360-border/80 px-3.5 py-2.5"
             >
               <div>
-                <p className="text-sm font-medium text-white">{acc.name}</p>
+                <p className="text-sm font-medium text-f360-text">{acc.name}</p>
                 {acc.type && (
-                  <p className="text-[11px] text-slate-400 capitalize">{acc.type}</p>
+                  <p className="text-[11px] text-f360-muted capitalize">{acc.type}</p>
                 )}
               </div>
-              <span className="text-sm font-semibold text-emerald-300">
+              <span className="text-sm font-semibold text-f360-green">
                 ${Number(acc.balance || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
             </div>
