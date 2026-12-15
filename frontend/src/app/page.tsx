@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import ThemeToggle from "@/components/ThemeToggle";
 import ProfilePanel from "@/components/ProfilePanel";
@@ -579,7 +579,7 @@ export default function Finance360Page() {
 
               {activeTab === "overview" && (
                 <div className="min-w-0 space-y-4">
-                  <FinanceCharts transactions={transactions} />
+                  <FinanceCharts transactions={transactions} userId={user.id} />
               <SubscriptionsPanel
                 userId={user.id}
                 transactions={transactions}
@@ -911,5 +911,6 @@ export default function Finance360Page() {
     </div>
   );
 }
+
 
 

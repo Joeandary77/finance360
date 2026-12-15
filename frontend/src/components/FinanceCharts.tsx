@@ -1,7 +1,8 @@
-"use client";
+﻿"use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { PieChart, BarChart3 } from "lucide-react";
+import { supabase } from "@/lib/supabase";
 
 interface TransactionItem {
   id: string;
@@ -10,6 +11,17 @@ interface TransactionItem {
   amount: number;
   kind: "expense" | "income" | "transfer";
   tx_date: string;
+}
+
+type BillingCycle = "weekly" | "monthly" | "yearly" | string;
+
+interface SubscriptionRow {
+  id: string;
+  name: string;
+  amount: number;
+  billing_cycle: BillingCycle;
+  category?: string | null;
+  is_active?: boolean | null;
 }
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -21,26 +33,110 @@ const CATEGORY_COLORS: Record<string, string> = {
   General: "#94A3B8",
 };
 
+function toMonthlyRate(amount: number, cycle: BillingCycle): number {
+  const safeAmt = Math.abs(Number(amount) || 0);
+  switch ((cycle || "monthly").toLowerCase()) {
+    case "weekly":
+      return (safeAmt * 52) / 12;
+    case "yearly":
+    case "annual":
+      return safeAmt / 12;
+    case "quarterly":
+      return safeAmt / 3;
+    default:
+      return safeAmt;
+  }
+}
+
+function formatMonthLabel(ym: string): string {
+  const parts = ym.split("-");
+  if (parts.length !== 2) return ym;
+  const year = Number(parts[0]);
+  const monthIdx = Number(parts[1]) - 1;
+  if (!Number.isFinite(year) || monthIdx < 0 || monthIdx > 11) return ym;
+  return new Date(Date.UTC(year, monthIdx, 1)).toLocaleDateString("en-US", {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 export default function FinanceCharts({
   transactions,
+  userId,
 }: {
   transactions: TransactionItem[];
+  userId?: string;
 }) {
-  const { categories, totalSpend, dailyBars } = useMemo(() => {
-    const catMap = new Map<string, number>();
-    let spendSum = 0;
+  const [selectedMonth, setSelectedMonth] = useState<string>("all");
+  const [viewMode, setViewMode] = useState<"cash" | "run_rate">("cash");
+  const [subscriptions, setSubscriptions] = useState<SubscriptionRow[]>([]);
 
-    // Group last 7 distinct dates for cash-flow bars
-    const dayMap = new Map<string, { income: number; expense: number }>();
+  useEffect(() => {
+    let active = true;
+    async function loadSubs() {
+      if (!userId) return;
+      const { data, error } = await supabase
+        .from("subscriptions")
+        .select("id, name, amount, billing_cycle, category, is_active")
+        .eq("user_id", userId);
+      if (!active || error || !data) return;
+      const activeSubs = (data as SubscriptionRow[]).filter(
+        (s) => s.is_active !== false
+      );
+      setSubscriptions(activeSubs);
+    }
+    loadSubs();
+    return () => {
+      active = false;
+    };
+  }, [userId, transactions]);
 
+  const availableMonths = useMemo(() => {
+    const set = new Set<string>();
     for (const tx of transactions) {
-      const amt = Math.abs(Number(tx.amount));
+      if (tx.tx_date && tx.tx_date.length >= 7) {
+        set.add(tx.tx_date.slice(0, 7));
+      }
+    }
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [transactions]);
+
+  const filteredTransactions = useMemo(() => {
+    if (selectedMonth === "all") return transactions;
+    return transactions.filter(
+      (tx) => tx.tx_date && tx.tx_date.startsWith(selectedMonth)
+    );
+  }, [transactions, selectedMonth]);
+
+  const { categories, totalAmount, dailyBars } = useMemo(() => {
+    const catMap = new Map<string, number>();
+    let sum = 0;
+
+    if (viewMode === "cash") {
+      for (const tx of filteredTransactions) {
+        if (tx.kind === "expense") {
+          const amt = Math.abs(Number(tx.amount) || 0);
+          const catName = tx.category || "General";
+          sum += amt;
+          catMap.set(catName, (catMap.get(catName) || 0) + amt);
+        }
+      }
+    } else {
+      for (const sub of subscriptions) {
+        const monthly = toMonthlyRate(sub.amount, sub.billing_cycle);
+        const catName = (sub.category || "Subscriptions").trim() || "Subscriptions";
+        sum += monthly;
+        catMap.set(catName, (catMap.get(catName) || 0) + monthly);
+      }
+    }
+
+    const dayMap = new Map<string, { income: number; expense: number }>();
+    for (const tx of filteredTransactions) {
+      const amt = Math.abs(Number(tx.amount) || 0);
       const day = tx.tx_date || "Unknown";
       const existing = dayMap.get(day) || { income: 0, expense: 0 };
-
       if (tx.kind === "expense") {
-        spendSum += amt;
-        catMap.set(tx.category, (catMap.get(tx.category) || 0) + amt);
         existing.expense += amt;
       } else if (tx.kind === "income") {
         existing.income += amt;
@@ -52,7 +148,7 @@ export default function FinanceCharts({
       .map(([name, value]) => ({
         name,
         value,
-        pct: spendSum > 0 ? (value / spendSum) * 100 : 0,
+        pct: sum > 0 ? (value / sum) * 100 : 0,
         color: CATEGORY_COLORS[name] || "#6366F1",
       }))
       .sort((a, b) => b.value - a.value);
@@ -61,14 +157,13 @@ export default function FinanceCharts({
       .sort((a, b) => a[0].localeCompare(b[0]))
       .slice(-7)
       .map(([date, vals]) => ({
-        date: date.slice(5), // MM-DD
+        date: date.slice(5),
         ...vals,
       }));
 
-    return { categories: sortedCats, totalSpend: spendSum, dailyBars: sortedDays };
-  }, [transactions]);
+    return { categories: sortedCats, totalAmount: sum, dailyBars: sortedDays };
+  }, [filteredTransactions, subscriptions, viewMode]);
 
-  // Build SVG donut segments
   const radius = 52;
   const circumference = 2 * Math.PI * radius;
   let cumulativePct = 0;
@@ -86,21 +181,71 @@ export default function FinanceCharts({
     <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       {/* Spending by Category Donut */}
       <div className="rounded-2xl bg-f360-panel border border-f360-border/80 p-5 space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <PieChart className="h-4 w-4 text-f360-green" />
             <h2 className="text-sm sm:text-base font-semibold text-f360-text">
-              Actual Spending by Category
+              {viewMode === "cash"
+                ? "Actual Spending by Category"
+                : "Monthly Subscription Run-Rate"}
             </h2>
           </div>
-          <span className="text-xs text-f360-muted">
-            Total: ${totalSpend.toFixed(2)}
-          </span>
+
+          <div className="flex items-center gap-2">
+            <div className="inline-flex rounded-lg bg-f360-surface p-0.5 border border-f360-border/70 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setViewMode("cash")}
+                className={`px-2.5 py-1 rounded-md font-medium transition ${
+                  viewMode === "cash"
+                    ? "bg-f360-panel text-f360-text shadow-sm"
+                    : "text-f360-muted hover:text-f360-text"
+                }`}
+              >
+                Cash Paid
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("run_rate")}
+                className={`px-2.5 py-1 rounded-md font-medium transition ${
+                  viewMode === "run_rate"
+                    ? "bg-f360-panel text-f360-text shadow-sm"
+                    : "text-f360-muted hover:text-f360-text"
+                }`}
+              >
+                Monthly Run-Rate
+              </button>
+            </div>
+
+            {viewMode === "cash" && (
+              <select
+                aria-label="Filter spending by month"
+                value={selectedMonth}
+                onChange={(e) => setSelectedMonth(e.target.value)}
+                className="rounded-lg bg-f360-surface border border-f360-border/80 px-2 py-1 text-[11px] text-f360-text focus:outline-none"
+              >
+                <option value="all">All Months</option>
+                {availableMonths.map((ym) => (
+                  <option key={ym} value={ym}>
+                    {formatMonthLabel(ym)}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <span className="text-xs text-f360-muted">
+              {viewMode === "cash"
+                ? `Total: $${totalAmount.toFixed(2)}`
+                : `$${totalAmount.toFixed(2)}/mo`}
+            </span>
+          </div>
         </div>
 
         {categories.length === 0 ? (
           <p className="text-xs text-f360-muted py-10 text-center">
-            Log or scan an expense to see category distribution.
+            {viewMode === "cash"
+              ? "No expenses found for this period."
+              : "Add active subscriptions to see your monthly run-rate."}
           </p>
         ) : (
           <div className="flex flex-col sm:flex-row items-center gap-6">
@@ -134,7 +279,9 @@ export default function FinanceCharts({
                 })}
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-[11px] text-f360-muted">Top Spend</span>
+                <span className="text-[11px] text-f360-muted">
+                  {viewMode === "cash" ? "Top Spend" : "Top Monthly"}
+                </span>
                 <span className="text-xs font-bold text-f360-text max-w-[78px] truncate">
                   {categories[0]?.name}
                 </span>
@@ -153,7 +300,8 @@ export default function FinanceCharts({
                       {cat.name}
                     </span>
                     <span className="text-f360-muted">
-                      ${cat.value.toFixed(2)} ({cat.pct.toFixed(0)}%)
+                      ${cat.value.toFixed(2)}
+                      {viewMode === "run_rate" ? "/mo" : ""} ({cat.pct.toFixed(0)}%)
                     </span>
                   </div>
                   <div className="h-1.5 w-full rounded-full bg-f360-surface overflow-hidden">

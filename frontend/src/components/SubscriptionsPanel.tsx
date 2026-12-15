@@ -128,6 +128,7 @@ function SubscriptionManager({
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deletePayments, setDeletePayments] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
 
   const [busy, setBusy] = useState(false);
@@ -515,6 +516,7 @@ function SubscriptionManager({
   async function deleteService(id: string) {
     if (busy || !loaded || deletingId !== id) return;
 
+    const targetService = services.find((s) => s.id === id);
     clearMessages();
     setBusy(true);
 
@@ -529,12 +531,39 @@ function SubscriptionManager({
 
       if (error || !data) throw error || new Error();
 
+      if (deletePayments && targetService) {
+        const targetMerchant = normalizeName(targetService.name);
+        const matchingTxIds = transactions
+          .filter(
+            (tx) =>
+              tx.kind === "expense" &&
+              tx.category.trim().toLowerCase() === "subscriptions" &&
+              normalizeName(tx.merchant) === targetMerchant
+          )
+          .map((tx) => tx.id);
+
+        if (matchingTxIds.length > 0) {
+          const { error: txErr } = await supabase
+            .from("transactions")
+            .delete()
+            .in("id", matchingTxIds)
+            .eq("user_id", userId);
+          if (txErr) throw txErr;
+        }
+      }
+
       setServices((previous) =>
         previous.filter((service) => service.id !== id)
       );
 
       setDeletingId(null);
-      setSuccess("Subscription removed successfully.");
+      setDeletePayments(false);
+      setSuccess(
+        deletePayments
+          ? "Subscription and recorded payments removed."
+          : "Subscription removed successfully."
+      );
+      await onSaved();
     } catch {
       setError("Unable to remove the subscription.");
     } finally {
@@ -1080,16 +1109,29 @@ function SubscriptionManager({
                         Remove this service from tracking?
                       </p>
 
-                      <p className="text-xs text-f360-muted">
-                        Historical payments will not be deleted.
-                        This does not cancel the actual subscription.
-                      </p>
+                      <label className="flex items-start gap-2 text-xs text-f360-secondary cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={deletePayments}
+                          disabled={busy}
+                          onChange={(e) => setDeletePayments(e.target.checked)}
+                          className="mt-0.5 rounded border-f360-border"
+                        />
+                        <span>
+                          Also delete recorded payments for{" "}
+                          <strong className="text-f360-text">{service.name}</strong>{" "}
+                          from transaction history
+                        </span>
+                      </label>
 
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => setDeletingId(null)}
+                          onClick={() => {
+                            setDeletingId(null);
+                            setDeletePayments(false);
+                          }}
                           className={secondaryButton}
                         >
                           Cancel
@@ -1147,6 +1189,7 @@ function SubscriptionManager({
                           disabled={busy || formOpen || paymentId !== null}
                           onClick={() => {
                             clearMessages();
+                            setDeletePayments(false);
                             setDeletingId(service.id);
                           }}
                           aria-label={`Remove ${service.name}`}
