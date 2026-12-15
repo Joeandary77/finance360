@@ -120,6 +120,14 @@ export default function GoalsPanel({
     setForm({ ...EMPTY_FORM });
   }
 
+  function getLocalToday(): string {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
+
   async function saveGoal(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -154,6 +162,16 @@ export default function GoalsPanel({
       current > maxAmount
     ) {
       setError("Please enter a valid saved amount.");
+      return;
+    }
+
+    const today = getLocalToday();
+    const existingGoal = editingId ? goals.find((g) => g.id === editingId) : null;
+    const isUnchangedLegacyDate =
+      Boolean(existingGoal?.target_date) && existingGoal?.target_date === form.date;
+
+    if (form.date && form.date < today && !isUnchangedLegacyDate) {
+      setError("Target date cannot be in the past.");
       return;
     }
 
@@ -246,7 +264,7 @@ export default function GoalsPanel({
           <p className="text-xs text-f360-muted">
             Total saved
           </p>
-          <p className="mt-2 break-words text-xl font-bold text-f360-green">
+          <p className="mt-2 wrap-break-word text-xl font-bold text-f360-green">
             {money(totalSaved)}
           </p>
         </div>
@@ -255,7 +273,7 @@ export default function GoalsPanel({
           <p className="text-xs text-f360-muted">
             Total target
           </p>
-          <p className="mt-2 break-words text-xl font-bold text-f360-text">
+          <p className="mt-2 wrap-break-word text-xl font-bold text-f360-text">
             {money(totalTarget)}
           </p>
         </div>
@@ -391,6 +409,7 @@ export default function GoalsPanel({
             </span>
             <input
               type="date"
+              min={getLocalToday()}
               disabled={busy}
               value={form.date}
               onChange={(e) =>
@@ -466,7 +485,7 @@ export default function GoalsPanel({
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <h3 className="break-words font-semibold text-f360-text">
+                  <h3 className="wrap-break-word font-semibold text-f360-text">
                     {goal.title}
                   </h3>
 
@@ -510,7 +529,7 @@ export default function GoalsPanel({
 
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="break-words text-xl font-bold text-f360-text">
+                  <p className="wrap-break-word text-xl font-bold text-f360-text">
                     {money(current)}
                   </p>
                   <p className="text-xs text-f360-muted">
@@ -553,7 +572,7 @@ export default function GoalsPanel({
 
               {deletingId === goal.id ? (
                 <div className="space-y-3 rounded-xl border border-rose-500/25 bg-rose-500/5 p-3">
-                  <p className="text-sm text-f360-red break-words">
+                  <p className="text-sm text-f360-red wrap-break-word">
                     Delete this goal permanently?
                     Your transactions will not be affected.
                   </p>
@@ -595,3 +614,4 @@ export default function GoalsPanel({
     </div>
   );
 }
+
