@@ -29,6 +29,7 @@ import {
   Bot,
   ArrowUp,
   X,
+  LogOut,
 } from "lucide-react";
 
 type NavTab = "overview" | "transactions" | "scan" | "goals" | "ai" | "profile";
@@ -487,6 +488,8 @@ export default function Finance360Page() {
             })}
           </nav>
         </div>
+
+
       </aside>
 
       {/* Sticky Mobile Brand Header */}
@@ -601,6 +604,8 @@ export default function Finance360Page() {
           {activeTab === "profile" ? (
             <ProfilePanel
               user={user}
+              transactionCount={transactions.length}
+              goalCount={goals.length}
               onBack={() => setActiveTab("overview")}
               onSignedOut={() => {
                 setChatOpen(false);
@@ -608,15 +613,6 @@ export default function Finance360Page() {
                 setTransactions([]);
                 setGoals([]);
                 setChatInput("");
-                setMessages([
-                  {
-                    id: "welcome",
-                    role: "assistant",
-                    agent_used: "general_finance",
-                    content:
-                      "Welcome to Finance360. Ask me about your spending, savings goals or budget rules.",
-                  },
-                ]);
               }}
             />
           ) : activeTab === "scan" ? (
