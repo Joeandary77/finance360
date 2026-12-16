@@ -27,6 +27,7 @@ import {
   Database,
   Send,
   Bot,
+  ArrowUp,
   X,
 } from "lucide-react";
 
@@ -71,6 +72,16 @@ export default function Finance360Page() {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<NavTab>("overview");
+  const [showScrollTop, setShowScrollTop] = useState(false);
+
+  useEffect(() => {
+    function handleScroll() {
+      setShowScrollTop(window.scrollY > 220);
+    }
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
 
   const [transactions, setTransactions] = useState<TransactionRow[]>([]);
   const [workspaceError, setWorkspaceError] = useState("");
@@ -420,7 +431,7 @@ export default function Finance360Page() {
   return (
     <div className="min-h-screen bg-f360-bg text-f360-text flex flex-col md:flex-row">
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:w-64 md:flex-col md:justify-start border-r border-f360-border/80 bg-f360-nav p-5">
+      <aside className="hidden md:flex md:w-64 md:shrink-0 md:sticky md:top-0 md:h-screen md:flex-col md:justify-start border-r border-f360-border/80 bg-f360-nav p-5">
         <div className="space-y-8">
           <button
             type="button"
@@ -460,6 +471,25 @@ export default function Finance360Page() {
           </nav>
         </div>
       </aside>
+
+      {/* Sticky Mobile Brand Header */}
+      <header className="md:hidden sticky top-0 z-30 flex items-center justify-between border-b border-f360-border/80 bg-f360-nav/95 backdrop-blur px-4 py-2.5">
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab("overview");
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+          aria-label="Finance360 Home"
+          className="inline-flex items-center gap-2 text-left hover:opacity-85 transition cursor-pointer"
+        >
+          <span className="h-8 w-8 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-xs font-bold text-f360-green">
+            360
+          </span>
+          <span className="font-semibold tracking-tight text-f360-text">Finance360</span>
+        </button>
+        <ThemeToggle />
+      </header>
 
       {/* Main Content */}
       <main className="flex-1 min-w-0 pb-[calc(10rem+env(safe-area-inset-bottom))] md:pb-28">
@@ -880,20 +910,24 @@ export default function Finance360Page() {
       {/* Floating assistant avatar */}
       <button
         type="button"
-        onClick={chatOpen ? closeChat : openChat}
-        aria-label={chatOpen ? "Close AI chat" : "Open AI chat"}
-        aria-expanded={chatOpen}
-        title="Finance360 AI"
-        className={`fixed bottom-[calc(5.5rem_+_env(safe-area-inset-bottom))] right-4 md:bottom-6 md:right-6 z-40 h-14 w-14 items-center justify-center rounded-full border border-emerald-400/30 bg-gradient-to-br from-emerald-600 to-emerald-800 text-white shadow-xl shadow-emerald-900/20 hover:scale-105 active:scale-95 transition ${
-          chatOpen ? "hidden md:flex" : "flex"
-        }`}
+      
       >
-        {chatOpen ? (
-          <X className="h-6 w-6" />
-        ) : (
-          <Bot className="h-8 w-8" strokeWidth={1.8} />
-        )}
+        <Bot className="h-8 w-8" strokeWidth={1.8} />
       </button>
+
+      {/* Floating Scroll-to-Top Button */}
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          aria-label="Back to top"
+          title="Back to top"
+          className="fixed bottom-[calc(9.5rem_+_env(safe-area-inset-bottom))] right-4 md:bottom-24 md:right-7 z-40 flex h-11 w-11 items-center justify-center rounded-full border border-f360-border bg-f360-panel/95 text-f360-text shadow-lg backdrop-blur hover:border-emerald-500/50 hover:text-f360-green transition cursor-pointer"
+        >
+          <ArrowUp className="h-4 w-4" />
+        </button>
+      )}
+
 
       {/* Mobile Bottom Navigation */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-f360-nav/95 backdrop-blur border-t border-f360-border/90 px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]">
