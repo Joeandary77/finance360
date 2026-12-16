@@ -70,6 +70,7 @@ export default function FinanceCharts({
 }) {
   const [selectedMonth, setSelectedMonth] = useState<string>("all");
   const [viewMode, setViewMode] = useState<"cash" | "run_rate">("cash");
+  const [flowMode, setFlowMode] = useState<"daily" | "monthly">("monthly");
   const [subscriptions, setSubscriptions] = useState<SubscriptionRow[]>([]);
 
   useEffect(() => {
@@ -109,7 +110,7 @@ export default function FinanceCharts({
     );
   }, [transactions, selectedMonth]);
 
-  const { categories, totalAmount, dailyBars } = useMemo(() => {
+  const { categories, totalAmount, dailyBars, monthlyBars } = useMemo(() => {
     const catMap = new Map<string, number>();
     let sum = 0;
 
@@ -161,8 +162,45 @@ export default function FinanceCharts({
         ...vals,
       }));
 
-    return { categories: sortedCats, totalAmount: sum, dailyBars: sortedDays };
-  }, [filteredTransactions, subscriptions, viewMode]);
+    const monthMap = new Map<string, { income: number; expense: number }>();
+    for (const tx of transactions) {
+      if (!tx.tx_date || tx.tx_date.length < 7) continue;
+      const ym = tx.tx_date.slice(0, 7);
+      const amt = Math.abs(Number(tx.amount) || 0);
+      const existing = monthMap.get(ym) || { income: 0, expense: 0 };
+      if (tx.kind === "expense") {
+        existing.expense += amt;
+      } else if (tx.kind === "income") {
+        existing.income += amt;
+      }
+      monthMap.set(ym, existing);
+    }
+
+    const sortedMonths = Array.from(monthMap.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .slice(-6)
+      .map(([ym, vals]) => {
+        const netSavings = vals.income - vals.expense;
+        const savingsRate =
+          vals.income > 0 ? (netSavings / vals.income) * 100 : 0;
+        return {
+          ym,
+          label: `${formatMonthLabel(ym).split(" ")[0]} '${ym.slice(2, 4)}`,
+          fullLabel: formatMonthLabel(ym),
+          income: vals.income,
+          expense: vals.expense,
+          netSavings,
+          savingsRate,
+        };
+      });
+
+    return {
+      categories: sortedCats,
+      totalAmount: sum,
+      dailyBars: sortedDays,
+      monthlyBars: sortedMonths,
+    };
+  }, [transactions, filteredTransactions, subscriptions, viewMode]);
 
   const radius = 52;
   const circumference = 2 * Math.PI * radius;
@@ -170,12 +208,26 @@ export default function FinanceCharts({
 
   const maxBarValue = useMemo(() => {
     let max = 100;
-    for (const d of dailyBars) {
+    const activeSeries = flowMode === "monthly" ? monthlyBars : dailyBars;
+    for (const d of activeSeries) {
       if (d.income > max) max = d.income;
       if (d.expense > max) max = d.expense;
     }
     return max;
-  }, [dailyBars]);
+  }, [flowMode, dailyBars, monthlyBars]);
+
+  const savingsSummary = useMemo(() => {
+    if (monthlyBars.length === 0) {
+      return { avgNet: 0, latestRate: 0, latestNet: 0 };
+    }
+    const totalNet = monthlyBars.reduce((acc, m) => acc + m.netSavings, 0);
+    const latest = monthlyBars[monthlyBars.length - 1];
+    return {
+      avgNet: totalNet / monthlyBars.length,
+      latestRate: latest.savingsRate,
+      latestNet: latest.netSavings,
+    };
+  }, [monthlyBars]);
 
   return (
     <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -317,26 +369,156 @@ export default function FinanceCharts({
         )}
       </div>
 
-      {/* Income vs Expense Cash Flow Bars */}
+      {/* Income vs Expense Cash Flow & Multi-Month Trend */}
       <div className="rounded-2xl bg-f360-panel border border-f360-border/80 p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <BarChart3 className="h-4 w-4 text-f360-purple" />
-            <h2 className="text-sm sm:text-base font-semibold text-f360-text">
-              Cash Flow by Date
-            </h2>
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <BarChart3 className="h-4 w-4 shrink-0 text-f360-purple" />
+              <h2 className="text-sm sm:text-base font-semibold text-f360-text truncate">
+                Cash Flow &amp; Savings Trend
+              </h2>
+            </div>
+
+            <div className="flex items-center gap-3 text-[11px] text-f360-muted shrink-0">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-emerald-400" /> Income
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-rose-400" /> Expense
+              </span>
+            </div>
           </div>
-          <div className="flex items-center gap-3 text-[11px] text-f360-muted">
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-emerald-400" /> Income
+
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-f360-muted">
+              {flowMode === "monthly" ? "Last 6 active months" : "Last 7 active dates"}
             </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-rose-400" /> Expense
-            </span>
+
+            <div className="inline-flex rounded-lg bg-f360-surface p-0.5 border border-f360-border/70 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setFlowMode("monthly")}
+                className={`px-2.5 py-1 rounded-md font-medium transition cursor-pointer ${
+                  flowMode === "monthly"
+                    ? "bg-f360-panel text-f360-text shadow-sm"
+                    : "text-f360-muted hover:text-f360-text"
+                }`}
+              >
+                Monthly
+              </button>
+              <button
+                type="button"
+                onClick={() => setFlowMode("daily")}
+                className={`px-2.5 py-1 rounded-md font-medium transition cursor-pointer ${
+                  flowMode === "daily"
+                    ? "bg-f360-panel text-f360-text shadow-sm"
+                    : "text-f360-muted hover:text-f360-text"
+                }`}
+              >
+                By Date
+              </button>
+            </div>
           </div>
         </div>
 
-        {dailyBars.length === 0 ? (
+        {flowMode === "monthly" ? (
+          monthlyBars.length === 0 ? (
+            <p className="text-xs text-f360-muted py-10 text-center">
+              No monthly income or expense activity recorded yet.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-f360-border/70 bg-f360-bg/60 p-2.5 text-xs">
+                <div>
+                  <span className="text-[11px] text-f360-muted block">
+                    Avg Monthly Net Savings
+                  </span>
+                  <span
+                    className={`font-semibold ${
+                      savingsSummary.avgNet >= 0
+                        ? "text-f360-green"
+                        : "text-f360-red"
+                    }`}
+                  >
+                    {savingsSummary.avgNet < 0 ? "-" : "+"}$
+                    {Math.abs(savingsSummary.avgNet).toFixed(2)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[11px] text-f360-muted block">
+                    Latest Savings Rate
+                  </span>
+                  <span
+                    className={`font-semibold ${
+                      savingsSummary.latestRate >= 0
+                        ? "text-f360-green"
+                        : "text-f360-red"
+                    }`}
+                  >
+                    {savingsSummary.latestRate.toFixed(1)}%
+                  </span>
+                </div>
+              </div>
+
+              <div className="h-36 flex items-end justify-between gap-2 pt-3 px-1">
+                {monthlyBars.map((m) => {
+                  const incHeight = Math.round((m.income / maxBarValue) * 100);
+                  const expHeight = Math.round((m.expense / maxBarValue) * 100);
+                  const tip = `${m.fullLabel} | Income: $${m.income.toFixed(
+                    2
+                  )} | Expense: $${m.expense.toFixed(
+                    2
+                  )} | Net: ${
+                    m.netSavings < 0 ? "-" : "+"
+                  }$${Math.abs(m.netSavings).toFixed(
+                    2
+                  )} (${m.savingsRate.toFixed(1)}%)`;
+                  return (
+                    <div
+                      key={m.ym}
+                      title={tip}
+                      className="flex-1 flex flex-col items-center gap-1 h-full justify-end"
+                    >
+                      <span
+                        className={`text-[10px] font-mono ${
+                          m.savingsRate >= 0
+                            ? "text-f360-green"
+                            : "text-f360-red"
+                        }`}
+                      >
+                        {m.savingsRate.toFixed(0)}%
+                      </span>
+                      <div className="w-full flex items-end justify-center gap-1 h-24">
+                        <div
+                          className="w-3 sm:w-4 rounded-t-md bg-emerald-400/90 transition-all"
+                          style={{
+                            height: `${Math.max(
+                              m.income > 0 ? 8 : 0,
+                              incHeight
+                            )}%`,
+                          }}
+                        />
+                        <div
+                          className="w-3 sm:w-4 rounded-t-md bg-rose-400/90 transition-all"
+                          style={{
+                            height: `${Math.max(
+                              m.expense > 0 ? 8 : 0,
+                              expHeight
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                      <span className="text-[10px] text-f360-muted font-mono">
+                        {m.label}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )
+        ) : dailyBars.length === 0 ? (
           <p className="text-xs text-f360-muted py-10 text-center">
             No cash-flow activity recorded yet.
           </p>
