@@ -715,6 +715,7 @@ export default function Finance360Page() {
                       );
                       void loadWorkspace();
                     }}
+                    onSaved={loadWorkspace}
                   />
                 </section>
               )}
@@ -907,12 +908,22 @@ export default function Finance360Page() {
         </section>
       )}
 
-      {/* Floating assistant avatar */}
+      {/* Floating AI Co-Pilot Toggle Button */}
       <button
         type="button"
-      
+        onClick={chatOpen ? closeChat : openChat}
+        aria-label={chatOpen ? "Close AI chat" : "Open AI chat"}
+        aria-expanded={chatOpen}
+        title="Finance360 AI"
+        className={`fixed bottom-[calc(5.5rem_+_env(safe-area-inset-bottom))] right-4 md:bottom-6 md:right-6 z-40 h-14 w-14 items-center justify-center rounded-full border border-emerald-400/30 bg-gradient-to-br from-emerald-600 to-emerald-800 text-white shadow-xl shadow-emerald-900/20 hover:scale-105 active:scale-95 transition cursor-pointer ${
+          chatOpen ? "hidden md:flex" : "flex"
+        }`}
       >
-        <Bot className="h-8 w-8" strokeWidth={1.8} />
+        {chatOpen ? (
+          <X className="h-6 w-6" />
+        ) : (
+          <Bot className="h-8 w-8" strokeWidth={1.8} />
+        )}
       </button>
 
       {/* Floating Scroll-to-Top Button */}

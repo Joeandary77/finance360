@@ -9,6 +9,8 @@ import {
   ArrowLeftRight,
   Loader2,
   Receipt,
+  Download,
+  Upload,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
@@ -26,6 +28,17 @@ interface Props {
   transactions: Transaction[];
   onUpdate: (transaction: Transaction) => void;
   onRemove: (id: string) => void;
+  onSaved?: () => Promise<void> | void;
+}
+
+interface DraftCsvRow {
+  id: string;
+  tx_date: string;
+  merchant: string;
+  category: string;
+  kind: "expense" | "income" | "transfer";
+  amount: number;
+  selected: boolean;
 }
 
 const inputStyle =
@@ -40,11 +53,87 @@ const money = (value: number) =>
     currency: "USD",
   });
 
+function csvEscape(val: unknown): string {
+  const s = String(val ?? "");
+  if (/[",\n\r]/.test(s)) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+function splitCsvLine(line: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"' && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      out.push(cur.trim());
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+function normalizeIsoDate(raw: string): string {
+  const trimmed = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const slashMatch = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (slashMatch) {
+    const m = slashMatch[1].padStart(2, "0");
+    const d = slashMatch[2].padStart(2, "0");
+    const y = slashMatch[3];
+    return `${y}-${m}-${d}`;
+  }
+  const parsed = new Date(trimmed);
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.toISOString().slice(0, 10);
+  }
+  return new Date().toISOString().slice(0, 10);
+}
+
+function guessCategory(
+  merchant: string,
+  history: Transaction[]
+): string {
+  const lower = merchant.toLowerCase();
+  const prev = history.find(
+    (h) => h.merchant.toLowerCase() === lower && h.category
+  );
+  if (prev) return prev.category;
+  if (/netflix|spotify|anghami|hulu|youtube|icloud|subscription/.test(lower))
+    return "Subscriptions";
+  if (/uber|lyft|metro|bus|train|fuel|gas|shell|parking/.test(lower))
+    return "Transport";
+  if (/whole foods|trader joe|grocery|market|supermarket|costco/.test(lower))
+    return "Groceries";
+  if (/starbucks|coffee|cafe|restaurant|dining|burger|pizza|food/.test(lower))
+    return "Food & Dining";
+  if (/salary|payroll|wage|payout/.test(lower)) return "Salary";
+  if (/amazon|target|mall|shop|store/.test(lower)) return "Shopping";
+  return "General";
+}
+
 export default function TransactionsPanel({
   userId,
   transactions,
   onUpdate,
   onRemove,
+  onSaved,
 }: Props) {
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -58,6 +147,11 @@ export default function TransactionsPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  const [importOpen, setImportOpen] = useState(false);
+  const [draftRows, setDraftRows] = useState<DraftCsvRow[]>([]);
+  const [importError, setImportError] = useState("");
+  const [importing, setImporting] = useState(false);
 
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -264,15 +358,293 @@ export default function TransactionsPanel({
 
   return (
     <section className="min-w-0 rounded-2xl border border-f360-border bg-f360-panel p-4 sm:p-5 space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="font-semibold text-f360-text">
-          Transaction History
-        </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <h2 className="font-semibold text-f360-text">
+            Transaction History
+          </h2>
+          <span className="shrink-0 text-xs text-f360-muted">
+            {filteredTransactions.length} of {transactions.length}
+          </span>
+        </div>
 
-        <span className="shrink-0 text-xs text-f360-muted">
-          {filteredTransactions.length} of {transactions.length}
-        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setImportError("");
+              setImportOpen((prev) => !prev);
+            }}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-f360-border bg-f360-bg px-3 py-1.5 text-xs font-medium text-f360-text hover:bg-f360-surface transition cursor-pointer"
+          >
+            <Upload className="h-3.5 w-3.5 text-f360-green" />
+            Import CSV
+          </button>
+
+          <button
+            type="button"
+            disabled={filteredTransactions.length === 0}
+            onClick={() => {
+              const header = ["date", "merchant", "category", "kind", "amount"];
+              const lines = [
+                header.map(csvEscape).join(","),
+                ...filteredTransactions.map((tx) =>
+                  [
+                    tx.tx_date,
+                    tx.merchant,
+                    tx.category,
+                    tx.kind,
+                    Number(tx.amount).toFixed(2),
+                  ]
+                    .map(csvEscape)
+                    .join(",")
+                ),
+              ];
+              const csvContent = "\uFEFF" + lines.join("\r\n");
+              const blob = new Blob([csvContent], {
+                type: "text/csv;charset=utf-8;",
+              });
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement("a");
+              link.href = url;
+              link.download = `finance360-transactions-${new Date()
+                .toISOString()
+                .slice(0, 10)}.csv`;
+              document.body.appendChild(link);
+              link.click();
+              document.body.removeChild(link);
+              URL.revokeObjectURL(url);
+            }}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-f360-border bg-f360-bg px-3 py-1.5 text-xs font-medium text-f360-text hover:bg-f360-surface disabled:opacity-40 transition cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5 text-f360-green" />
+            Export CSV
+          </button>
+        </div>
       </div>
+
+      {importOpen && (
+        <div className="rounded-xl border border-f360-border bg-f360-bg p-3.5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-f360-text">
+                Import Bank or Statement CSV
+              </h3>
+              <p className="text-xs text-f360-muted">
+                Supports columns like date, merchant/description, amount, category, kind
+              </p>
+            </div>
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              disabled={importing}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                setImportError("");
+                setDraftRows([]);
+                if (!file) return;
+                const text = await file.text();
+                const rawLines = text
+                  .replace(/^\uFEFF/, "")
+                  .split(/\r?\n/)
+                  .map((l) => l.trim())
+                  .filter(Boolean);
+                if (rawLines.length < 2) {
+                  setImportError("CSV must contain a header row and at least one transaction row.");
+                  return;
+                }
+                const headers = splitCsvLine(rawLines[0]).map((h) =>
+                  h.toLowerCase()
+                );
+                const idxDate = headers.findIndex((h) =>
+                  ["date", "tx_date", "transaction date", "posted date"].includes(h)
+                );
+                const idxMerchant = headers.findIndex((h) =>
+                  ["merchant", "description", "name", "payee"].includes(h)
+                );
+                const idxAmount = headers.findIndex((h) =>
+                  ["amount", "value", "total"].includes(h)
+                );
+                const idxCategory = headers.findIndex((h) =>
+                  ["category", "cat"].includes(h)
+                );
+                const idxKind = headers.findIndex((h) =>
+                  ["kind", "type"].includes(h)
+                );
+
+                if (idxMerchant === -1 || idxAmount === -1) {
+                  setImportError("Could not find required merchant/description and amount columns.");
+                  return;
+                }
+
+                const parsed: DraftCsvRow[] = [];
+                for (let i = 1; i < rawLines.length; i++) {
+                  const cols = splitCsvLine(rawLines[i]);
+                  const mVal = (cols[idxMerchant] || "").trim();
+                  const cleanedAmt = Number(
+                    (cols[idxAmount] || "").replace(/[^0-9.-]/g, "")
+                  );
+                  if (!mVal || !Number.isFinite(cleanedAmt) || cleanedAmt === 0) {
+                    continue;
+                  }
+                  const rawKind =
+                    idxKind >= 0 ? (cols[idxKind] || "").toLowerCase() : "";
+                  const kind: DraftCsvRow["kind"] =
+                    rawKind === "income" || rawKind === "credit"
+                      ? "income"
+                      : rawKind === "transfer"
+                      ? "transfer"
+                      : rawKind === "expense" || rawKind === "debit"
+                      ? "expense"
+                      : cleanedAmt > 0
+                      ? "income"
+                      : "expense";
+
+                  const absAmt = Math.abs(cleanedAmt);
+                  const signedAmt = kind === "income" ? absAmt : -absAmt;
+                  const catVal =
+                    idxCategory >= 0 && cols[idxCategory]?.trim()
+                      ? cols[idxCategory].trim()
+                      : guessCategory(mVal, transactions);
+                  const dateVal =
+                    idxDate >= 0 && cols[idxDate]?.trim()
+                      ? normalizeIsoDate(cols[idxDate])
+                      : new Date().toISOString().slice(0, 10);
+
+                  parsed.push({
+                    id: `csv-${i}-${Math.random().toString(36).slice(2, 7)}`,
+                    tx_date: dateVal,
+                    merchant: mVal,
+                    category: catVal,
+                    kind,
+                    amount: signedAmt,
+                    selected: true,
+                  });
+                }
+
+                if (parsed.length === 0) {
+                  setImportError("No valid rows found in CSV.");
+                  return;
+                }
+                setDraftRows(parsed);
+              }}
+              className="text-xs text-f360-secondary file:mr-2 file:rounded-lg file:border file:border-f360-border file:bg-f360-panel file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-f360-text"
+            />
+          </div>
+
+          {importError && (
+            <p role="alert" className="text-xs text-f360-red">
+              {importError}
+            </p>
+          )}
+
+          {draftRows.length > 0 && (
+            <div className="space-y-2.5">
+              <div className="max-h-56 overflow-y-auto divide-y divide-f360-border/60 rounded-lg border border-f360-border bg-f360-panel">
+                {draftRows.map((row) => (
+                  <label
+                    key={row.id}
+                    className="flex items-center justify-between gap-2 px-3 py-2 text-xs cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={row.selected}
+                        disabled={importing}
+                        onChange={(e) =>
+                          setDraftRows((prev) =>
+                            prev.map((item) =>
+                              item.id === row.id
+                                ? { ...item, selected: e.target.checked }
+                                : item
+                            )
+                          )
+                        }
+                      />
+                      <span className="font-medium text-f360-text truncate">
+                        {row.merchant}
+                      </span>
+                      <span className="text-f360-muted shrink-0">
+                        · {row.category} · {row.tx_date}
+                      </span>
+                    </div>
+                    <span
+                      className={`shrink-0 font-semibold ${
+                        row.amount < 0 ? "text-f360-red" : "text-f360-green"
+                      }`}
+                    >
+                      {row.amount < 0 ? "-" : "+"}
+                      {money(row.amount)}
+                    </span>
+                  </label>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={importing}
+                  onClick={() => {
+                    setDraftRows([]);
+                    setImportOpen(false);
+                  }}
+                  className="rounded-xl border border-f360-border px-3 py-1.5 text-xs text-f360-secondary"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    importing || draftRows.filter((r) => r.selected).length === 0
+                  }
+                  onClick={async () => {
+                    const chosen = draftRows.filter((r) => r.selected);
+                    if (chosen.length === 0) return;
+                    setImporting(true);
+                    setImportError("");
+                    setError("");
+                    setSuccess("");
+                    try {
+                      const payload = chosen.map((r) => ({
+                        user_id: userId,
+                        merchant: r.merchant,
+                        category: r.category,
+                        kind: r.kind,
+                        amount: r.amount,
+                        tx_date: r.tx_date,
+                      }));
+                      const { error: insErr } = await supabase
+                        .from("transactions")
+                        .insert(payload);
+                      if (insErr) throw insErr;
+
+                      setDraftRows([]);
+                      setImportOpen(false);
+                      setSuccess(
+                        `Imported ${chosen.length} transaction${
+                          chosen.length === 1 ? "" : "s"
+                        }.`
+                      );
+                      if (onSaved) {
+                        await onSaved();
+                      }
+                    } catch {
+                      setImportError("Unable to import CSV transactions.");
+                    } finally {
+                      setImporting(false);
+                    }
+                  }}
+                  className="rounded-xl bg-f360-green px-3.5 py-1.5 text-xs font-semibold text-slate-950 disabled:opacity-40"
+                >
+                  {importing
+                    ? "Importing..."
+                    : `Import ${draftRows.filter((r) => r.selected).length} selected`}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="min-w-0 space-y-3 rounded-xl border border-f360-border bg-f360-bg p-3">
 
