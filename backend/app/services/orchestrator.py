@@ -42,9 +42,16 @@ def classify_intent(message: str) -> str:
             "save $",
             "remember that",
             "my rule",
+            "set budget",
+            "set my",
+            "budget to",
+            "budget for",
         ]
     ):
-        return "action_tool"
+        if any(w in text for w in ["set budget", "set my", "budget to", "budget for"]) and "budget" in text:
+            return "action_tool"
+        if any(w in text for w in ["create goal", "new goal", "save for", "save $", "remember that", "my rule"]):
+            return "action_tool"
     if any(
         k in text
         for k in [
@@ -62,6 +69,8 @@ def classify_intent(message: str) -> str:
             "average",
             "balance",
             "accounts",
+            "budget",
+            "budgets",
         ]
     ):
         return "sql_analytics"
@@ -98,6 +107,21 @@ def is_safe_select_sql(sql: str) -> bool:
 def build_scoped_sql(message: str, user_id: str) -> str:
     text = message.lower()
     safe_uid = user_id.replace("'", "")
+
+    if "budget" in text:
+        return (
+            f"SELECT b.category, ROUND(b.monthly_limit::numeric, 2) AS monthly_limit, "
+            f"COALESCE(ROUND(SUM(ABS(t.amount))::numeric, 2), 0) AS spent_this_month "
+            f"FROM public.category_budgets b "
+            f"LEFT JOIN public.transactions t "
+            f"  ON t.user_id = b.user_id "
+            f" AND LOWER(TRIM(t.category)) = LOWER(TRIM(b.category)) "
+            f" AND t.kind = 'expense' "
+            f" AND DATE_TRUNC('month', t.tx_date) = DATE_TRUNC('month', CURRENT_DATE) "
+            f"WHERE b.user_id = '{safe_uid}'::uuid "
+            f"GROUP BY b.category, b.monthly_limit "
+            f"ORDER BY b.category ASC"
+        )
 
     if "category" in text or "breakdown" in text:
         return (
@@ -166,6 +190,24 @@ def format_analytics_response(rows: list[dict[str, Any]]) -> str:
             f"across {count} recorded {noun}."
         )
 
+    if "monthly_limit" in first:
+        lines = ["Here's your monthly category budget status:", ""]
+        for row in rows:
+            cat = row.get("category") or "General"
+            limit_val = float(row["monthly_limit"])
+            spent_val = float(row["spent_this_month"])
+            remaining = limit_val - spent_val
+            pct = (spent_val / limit_val * 100) if limit_val > 0 else 0
+            status = (
+                f"${remaining:,.2f} left"
+                if remaining >= 0
+                else f"${abs(remaining):,.2f} over budget"
+            )
+            lines.append(
+                f"- **{cat}:** {money(spent_val)} / {money(limit_val)} ({pct:.0f}% — {status})"
+            )
+        return "\n".join(lines)
+
     if "total_income" in first:
         if first["tx_count"] == 0:
             return "You haven't recorded any income yet."
@@ -215,6 +257,48 @@ def handle_action(message: str, user_id: str, sb: Client) -> tuple[str, dict[str
         )
         created = res.data[0] if res.data else {"title": title.title(), "target_amount": target}
         return f"Created savings goal **{title.title()}** with a target of **${target:,.2f}**.", created
+
+    budget_match = re.search(
+        r"set\s+(?:my\s+)?(.+?)\s+budget\s+(?:to|at|for)\s+\$?([\d,]+(?:\.\d{1,2})?)",
+        message,
+        re.I,
+    )
+    if budget_match:
+        raw_cat = budget_match.group(1).strip().rstrip(".")
+        limit_val = float(budget_match.group(2).replace(",", ""))
+        if limit_val <= 0:
+            return "Please provide a monthly budget limit greater than $0.", None
+        canonical_map = {
+            "food": "Food & Dining",
+            "dining": "Food & Dining",
+            "food & dining": "Food & Dining",
+            "groceries": "Groceries",
+            "grocery": "Groceries",
+            "transport": "Transport",
+            "transportation": "Transport",
+            "subscriptions": "Subscriptions",
+            "subscription": "Subscriptions",
+            "shopping": "Shopping",
+            "general": "General",
+        }
+        category = canonical_map.get(raw_cat.lower(), raw_cat.title())
+        res = (
+            sb.table("category_budgets")
+            .upsert(
+                {
+                    "user_id": user_id,
+                    "category": category,
+                    "monthly_limit": limit_val,
+                },
+                on_conflict="user_id,category",
+            )
+            .execute()
+        )
+        saved = res.data[0] if res.data else {"category": category, "monthly_limit": limit_val}
+        return (
+            f"Set monthly budget for **{category}** to **${limit_val:,.2f}/month**.",
+            saved,
+        )
 
     if "remember that" in lower or "my rule" in lower:
         content = re.sub(r"^(?:please\s+)?(?:remember that|my rule[:\s]*)", "", message, flags=re.I).strip()

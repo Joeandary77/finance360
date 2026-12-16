@@ -13,6 +13,7 @@ import AuthCard from "@/components/AuthCard";
 import ReceiptScanner from "@/components/ReceiptScanner";
 import FinanceCharts from "@/components/FinanceCharts";
 import SubscriptionsPanel from "@/components/SubscriptionsPanel";
+import BudgetsPanel from "@/components/BudgetsPanel";
 import {
   LayoutDashboard,
   Receipt,
@@ -580,6 +581,7 @@ export default function Finance360Page() {
               {activeTab === "overview" && (
                 <div className="min-w-0 space-y-4">
                   <FinanceCharts transactions={transactions} userId={user.id} />
+                  <BudgetsPanel userId={user.id} transactions={transactions} />
               <SubscriptionsPanel
                 userId={user.id}
                 transactions={transactions}
