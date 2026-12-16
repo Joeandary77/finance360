@@ -34,7 +34,7 @@ export default function RootLayout({
         />
       </head>
 
-      <body className="min-h-screen bg-f360-bg text-f360-text antialiased selection:bg-emerald-500/30 selection:text-f360-text">
+      <body suppressHydrationWarning className="min-h-screen bg-f360-bg text-f360-text antialiased selection:bg-emerald-500/30 selection:text-f360-text">
         {children}
       </body>
     </html>

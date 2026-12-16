@@ -18,6 +18,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { getAuthHeaders, getApiError } from "@/lib/api-auth";
 import type { User } from "@supabase/supabase-js";
 
 type BannerKey = "horizon" | "obsidian" | "sandstone";
@@ -127,6 +128,9 @@ export default function ProfilePanel({
   const [savingName, setSavingName] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deletePhrase, setDeletePhrase] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -258,6 +262,38 @@ export default function ProfilePanel({
       window.setTimeout(() => setCopiedId(false), 1800);
     } catch {
       setError("Unable to copy user ID.");
+    }
+  }
+
+  async function handleDeleteAccount() {
+    if (deletingAccount || deletePhrase.trim().toUpperCase() !== "DELETE") return;
+
+    setDeletingAccount(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+      const authHeaders = await getAuthHeaders();
+      const res = await fetch(`${apiUrl}/account`, {
+        method: "DELETE",
+        headers: {
+          ...authHeaders,
+        },
+      });
+
+      if (!res.ok) {
+        const msg = await getApiError(res, "Unable to delete account.");
+        throw new Error(msg);
+      }
+
+      await supabase.auth.signOut();
+      onSignedOut();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to delete account. Please try again."
+      );
+      setDeletingAccount(false);
     }
   }
 
@@ -616,28 +652,99 @@ export default function ProfilePanel({
         </div>
       </div>
 
-      {/* Session Action Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-3xl border border-f360-border bg-f360-panel px-5 py-4 sm:px-6">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-f360-text">Current device session</p>
-          <p className="text-xs text-f360-muted">
-            Log out of your Finance360 account on this browser.
-          </p>
+      {/* Session & Account Removal */}
+      <div className="rounded-3xl border border-f360-border bg-f360-panel px-5 py-4 sm:px-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-f360-text">Current device session</p>
+            <p className="text-xs text-f360-muted">
+              Log out of your Finance360 account on this browser.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleSignOut}
+            disabled={signingOut || deletingAccount}
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-f360-border bg-f360-bg px-4 text-xs font-semibold text-f360-text hover:bg-f360-surface disabled:opacity-50 transition cursor-pointer"
+          >
+            {signingOut ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <LogOut className="h-4 w-4" />
+            )}
+            {signingOut ? "Signing out..." : "Sign out"}
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={handleSignOut}
-          disabled={signingOut}
-          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-f360-border bg-f360-bg px-4 text-xs font-semibold text-f360-text hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-f360-red disabled:opacity-50 transition cursor-pointer"
-        >
-          {signingOut ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <LogOut className="h-4 w-4" />
-          )}
-          {signingOut ? "Signing out..." : "Sign out"}
-        </button>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-f360-border/70 pt-4">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-f360-red">Delete account</p>
+            <p className="text-xs text-f360-muted">
+              Permanently remove your login and workspace records.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            disabled={signingOut || deletingAccount}
+            onClick={() => {
+              setConfirmDeleteOpen((prev) => !prev);
+              setDeletePhrase("");
+              setError("");
+            }}
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/5 px-4 text-xs font-semibold text-f360-red hover:bg-rose-500/10 disabled:opacity-50 transition cursor-pointer"
+          >
+            <Trash2 className="h-4 w-4" />
+            Delete account
+          </button>
+        </div>
+
+        {confirmDeleteOpen && (
+          <div className="rounded-2xl border border-rose-500/30 bg-rose-500/5 p-4 space-y-3">
+            <p className="text-xs text-f360-secondary">
+              This action is permanent and cannot be undone. Type{" "}
+              <span className="font-mono font-semibold text-f360-text">DELETE</span>{" "}
+              to confirm account removal.
+            </p>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              <input
+                type="text"
+                disabled={deletingAccount}
+                value={deletePhrase}
+                onChange={(e) => setDeletePhrase(e.target.value)}
+                placeholder="Type DELETE to confirm"
+                aria-label="Type DELETE to confirm"
+                className="min-h-10 flex-1 rounded-xl border border-f360-border bg-f360-bg px-3.5 text-sm text-f360-text placeholder:text-f360-muted focus:border-rose-500 focus:outline-none"
+              />
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={deletingAccount}
+                  onClick={() => {
+                    setConfirmDeleteOpen(false);
+                    setDeletePhrase("");
+                  }}
+                  className="min-h-10 rounded-xl border border-f360-border px-3.5 text-xs font-medium text-f360-secondary hover:bg-f360-surface transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="button"
+                  disabled={deletingAccount || deletePhrase.trim().toUpperCase() !== "DELETE"}
+                  onClick={() => void handleDeleteAccount()}
+                  className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-40 transition cursor-pointer"
+                >
+                  {deletingAccount && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  {deletingAccount ? "Deleting..." : "Permanently delete"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );
