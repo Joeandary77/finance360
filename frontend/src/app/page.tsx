@@ -89,6 +89,7 @@ export default function Finance360Page() {
 
   const [goals, setGoals] = useState<GoalRow[]>([]);
   const [busy, setBusy] = useState(false);
+  const [workspaceVersion, setWorkspaceVersion] = useState(0);
 
   // Quick-add transaction form
   const [merchant, setMerchant] = useState("");
@@ -121,6 +122,7 @@ export default function Finance360Page() {
 
   const [chatInput, setChatInput] = useState("");
   const [chatSending, setChatSending] = useState(false);
+  const [chatSlow, setChatSlow] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: "welcome",
@@ -309,9 +311,18 @@ export default function Finance360Page() {
     };
     setMessages((prev) => [...prev, userMsg]);
 
+    const controller = new AbortController();
+    const coldStartTimer = window.setTimeout(() => {
+      setChatSlow(true);
+    }, 5000);
+    const timeoutId = window.setTimeout(() => {
+      controller.abort();
+    }, 65000);
+
     try {
       const res = await fetch(`${API_URL}/ai/chat`, {
         method: "POST",
+        signal: controller.signal,
         headers: {
           "Content-Type": "application/json",
           ...(await getAuthHeaders(user.id)),
@@ -338,20 +349,19 @@ export default function Finance360Page() {
 
       if (json.agent_used === "action_tool") {
         await loadWorkspace();
-      }
-
-      if (json.agent_used === "action_tool") {
-        await loadWorkspace();
+        setWorkspaceVersion((v) => v + 1);
       }
     } catch (err: unknown) {
+      const isAbort = err instanceof DOMException && err.name === "AbortError";
       setMessages((prev) => [
         ...prev,
         {
           id: `${Date.now()}-err`,
           role: "assistant",
           agent_used: "general_finance",
-          content:
-            err instanceof TypeError
+          content: isAbort
+            ? "The server took too long to respond (Render free tier may still be waking up). Please send your message again."
+            : err instanceof TypeError
               ? "Could not connect to the API. Please try again."
               : err instanceof Error
                 ? err.message
@@ -359,6 +369,9 @@ export default function Finance360Page() {
         },
       ]);
     } finally {
+      window.clearTimeout(coldStartTimer);
+      window.clearTimeout(timeoutId);
+      setChatSlow(false);
       setChatSending(false);
     }
   }
@@ -621,7 +634,7 @@ export default function Finance360Page() {
                     onSaved={loadWorkspace}
                   />
                   <FinanceCharts transactions={transactions} userId={user.id} />
-                  <BudgetsPanel userId={user.id} transactions={transactions} />
+                  <BudgetsPanel key={`${user.id}-${workspaceVersion}`} userId={user.id} transactions={transactions} />
               <SubscriptionsPanel
                 userId={user.id}
                 transactions={transactions}
@@ -851,7 +864,7 @@ export default function Finance360Page() {
                   <span className="h-2 w-2 animate-bounce [animation-delay:300ms] rounded-full bg-emerald-500" />
                 </div>
 
-                Thinking...
+                {chatSlow ? "Waking up server (cold start)..." : "Thinking..."}
               </div>
             )}
           </div>

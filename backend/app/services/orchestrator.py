@@ -48,6 +48,18 @@ def classify_intent(message: str) -> str:
 
     if any(
         k in text
+        for k in (
+            "budget status",
+            "how are my budgets",
+            "my budgets",
+            "over budget",
+            "check budgets",
+        )
+    ):
+        return "action_tool"
+
+    if any(
+        k in text
         for k in [
             "create goal",
             "new goal",
@@ -459,6 +471,46 @@ def handle_action(message: str, user_id: str, sb: Client) -> tuple[str, dict[str
             f"Set monthly budget for **{category}** to **${limit_val:,.2f}/month**.",
             saved,
         )
+
+    if any(k in lower for k in ("budget status", "how are my budgets", "my budgets", "over budget", "check budgets")):
+        from datetime import datetime, timezone
+        b_res = (
+            sb.table("category_budgets")
+            .select("category, monthly_limit")
+            .eq("user_id", user_id)
+            .order("category")
+            .execute()
+        )
+        b_rows = b_res.data or []
+        if not b_rows:
+            return (
+                "You haven't set any monthly category budgets yet. Try *"Set my Food & Dining budget to $400"*.",
+                None,
+            )
+        ym = datetime.now(timezone.utc).strftime("%Y-%m")
+        tx_res = (
+            sb.table("transactions")
+            .select("category, amount, kind, tx_date")
+            .eq("user_id", user_id)
+            .eq("kind", "expense")
+            .gte("tx_date", f"{ym}-01")
+            .lte("tx_date", f"{ym}-31")
+            .execute()
+        )
+        spent_map: dict[str, float] = {}
+        for t in (tx_res.data or []):
+            cat_key = str(t.get("category") or "General").strip().lower()
+            spent_map[cat_key] = spent_map.get(cat_key, 0.0) + abs(float(t.get("amount") or 0.0))
+
+        lines = [f"**Budget Status ({ym}):**"]
+        for b in b_rows:
+            cat_name = str(b.get("category") or "General")
+            lim = float(b.get("monthly_limit") or 0.0)
+            sp = spent_map.get(cat_name.strip().lower(), 0.0)
+            pct = (sp / lim * 100.0) if lim > 0 else 0.0
+            status = "Over" if sp > lim else ("Near" if pct >= 80 else "On track")
+            lines.append(f"- **{cat_name}**: ${sp:,.2f} / ${lim:,.2f} ({pct:.0f}% — {status})")
+        return "\n".join(lines), None
 
     if "remember that" in lower or "my rule" in lower:
         content = re.sub(r"^(?:please\s+)?(?:remember that|my rule[:\s]*)", "", message, flags=re.I).strip()
