@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from difflib import get_close_matches
 import logging
 import re
 from typing import Any
@@ -32,6 +33,20 @@ def get_supabase_user(access_token: str) -> Client:
     return sb
 
 
+
+def _has_close_word(text: str, targets: tuple[str, ...], cutoff: float = 0.78) -> bool:
+    tokens = re.findall(r"[a-z]+", text.lower())
+    if not tokens:
+        return False
+    target_set = set(targets)
+    for tok in tokens:
+        if tok in target_set:
+            return True
+        if len(tok) >= 4 and get_close_matches(tok, targets, n=1, cutoff=cutoff):
+            return True
+    return False
+
+
 def classify_intent(message: str) -> str:
     text = message.lower().strip()
     if re.search(
@@ -55,6 +70,9 @@ def classify_intent(message: str) -> str:
             "over budget",
             "check budgets",
         )
+    ) or (
+        _has_close_word(text, ("budget", "budgets"))
+        and _has_close_word(text, ("status", "check", "over", "how", "are", "my"))
     ):
         return "action_tool"
 
@@ -97,6 +115,9 @@ def classify_intent(message: str) -> str:
             "budget",
             "budgets",
         ]
+    ) or _has_close_word(
+        text,
+        ("spending", "spend", "spent", "income", "transactions", "category", "categories", "budget", "budgets"),
     ):
         return "sql_analytics"
     if any(
@@ -472,7 +493,7 @@ def handle_action(message: str, user_id: str, sb: Client) -> tuple[str, dict[str
             saved,
         )
 
-    if any(k in lower for k in ("budget status", "how are my budgets", "my budgets", "over budget", "check budgets")):
+    if any(k in lower for k in ("budget status", "how are my budgets", "my budgets", "over budget", "check budgets")) or (_has_close_word(lower, ("budget", "budgets")) and _has_close_word(lower, ("status", "check", "over", "how", "are", "my"))):
         from datetime import datetime, timezone
         b_res = (
             sb.table("category_budgets")
