@@ -372,7 +372,7 @@ export default function ProfilePanel({
           />
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-slate-950/20 to-transparent"
+            className="absolute inset-0 bg-linear-to-t from-slate-950/60 via-slate-950/20 to-transparent"
           />
         </div>
 
