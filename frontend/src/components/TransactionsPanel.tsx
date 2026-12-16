@@ -159,6 +159,7 @@ export default function TransactionsPanel({
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [sortBy, setSortBy] = useState("newest");
+  const [datesOpen, setDatesOpen] = useState(false);
   const [page, setPage] = useState(1);
 
   const PAGE_SIZE = 10;
@@ -646,145 +647,142 @@ export default function TransactionsPanel({
         </div>
       )}
 
-      <div className="min-w-0 space-y-3 rounded-xl border border-f360-border bg-f360-bg p-3">
+      <div className="min-w-0 space-y-2.5 border-b border-f360-border/70 pb-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          <input
+            type="search"
+            aria-label="Search transactions"
+            placeholder="Search merchant or category..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            className={`${inputStyle} sm:flex-1`}
+          />
 
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-f360-text">
-            Search and filters
-          </h3>
-
-          {hasFilters && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="min-h-10 text-xs font-medium text-f360-green"
-            >
-              Reset filters
-            </button>
-          )}
-        </div>
-
-        <input
-          type="search"
-          aria-label="Search transactions"
-          placeholder="Search merchant or category..."
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-          className={inputStyle}
-        />
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          {[
-            ["all", "All"],
-            ["income", "Income"],
-            ["expense", "Expenses"],
-            ["transfer", "Transfers"],
-          ].map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={typeFilter === value}
-              onClick={() => {
-                setTypeFilter(value);
-                setPage(1);
-              }}
-              className={`min-h-11 rounded-xl px-2 text-xs font-medium transition ${
-                typeFilter === value
-                  ? "bg-emerald-700 text-white"
-                  : "border border-f360-border text-f360-secondary hover:bg-f360-surface"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="min-w-0 space-y-1">
-            <span className="text-xs text-f360-muted">
-              Category
-            </span>
+          <div className="flex items-center gap-2">
             <select
+              aria-label="Filter by category"
               value={categoryFilter}
               onChange={(e) => {
                 setCategoryFilter(e.target.value);
                 setPage(1);
               }}
-              className={inputStyle}
+              className={`${inputStyle} w-full sm:w-40`}
             >
               <option value="">All categories</option>
-
               {categories.map((category) => (
                 <option key={category} value={category}>
                   {category}
                 </option>
               ))}
             </select>
-          </label>
 
-          <label className="min-w-0 space-y-1">
-            <span className="text-xs text-f360-muted">
-              Sort by
-            </span>
             <select
+              aria-label="Sort transactions"
               value={sortBy}
               onChange={(e) => {
                 setSortBy(e.target.value);
                 setPage(1);
               }}
-              className={inputStyle}
+              className={`${inputStyle} w-full sm:w-36`}
             >
               <option value="newest">Newest first</option>
               <option value="oldest">Oldest first</option>
               <option value="highest">Highest amount</option>
               <option value="lowest">Lowest amount</option>
             </select>
-          </label>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="min-w-0 space-y-1">
-            <span className="text-xs text-f360-muted">
-              From date
-            </span>
-            <input
-              type="date"
-              value={fromDate}
-              max={toDate || undefined}
-              onChange={(e) => {
-                setFromDate(e.target.value);
-                setPage(1);
-              }}
-              className={inputStyle}
-            />
-          </label>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              ["all", "All"],
+              ["income", "Income"],
+              ["expense", "Expenses"],
+              ["transfer", "Transfers"],
+            ].map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={typeFilter === value}
+                onClick={() => {
+                  setTypeFilter(value);
+                  setPage(1);
+                }}
+                className={`h-8 rounded-lg px-2.5 text-xs font-medium transition cursor-pointer ${
+                  typeFilter === value
+                    ? "bg-emerald-700 text-white"
+                    : "border border-f360-border bg-f360-bg text-f360-secondary hover:bg-f360-surface"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
 
-          <label className="min-w-0 space-y-1">
-            <span className="text-xs text-f360-muted">
-              To date
-            </span>
-            <input
-              type="date"
-              value={toDate}
-              min={fromDate || undefined}
-              onChange={(e) => {
-                setToDate(e.target.value);
-                setPage(1);
-              }}
-              className={inputStyle}
-            />
-          </label>
+            <button
+              type="button"
+              onClick={() => setDatesOpen((prev) => !prev)}
+              className={`h-8 rounded-lg border px-2.5 text-xs font-medium transition cursor-pointer ${
+                datesOpen || fromDate || toDate
+                  ? "border-emerald-500/40 bg-emerald-500/10 text-f360-green"
+                  : "border-f360-border bg-f360-bg text-f360-muted hover:text-f360-text"
+              }`}
+            >
+              Date range
+            </button>
+          </div>
+
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="h-8 px-2 text-xs font-medium text-f360-green hover:underline cursor-pointer"
+            >
+              Reset
+            </button>
+          )}
         </div>
+
+        {(datesOpen || fromDate || toDate) && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+            <label className="min-w-0 space-y-1">
+              <span className="text-xs text-f360-muted">From date</span>
+              <input
+                type="date"
+                value={fromDate}
+                max={toDate || undefined}
+                onChange={(e) => {
+                  setFromDate(e.target.value);
+                  setPage(1);
+                }}
+                className={inputStyle}
+              />
+            </label>
+
+            <label className="min-w-0 space-y-1">
+              <span className="text-xs text-f360-muted">To date</span>
+              <input
+                type="date"
+                value={toDate}
+                min={fromDate || undefined}
+                onChange={(e) => {
+                  setToDate(e.target.value);
+                  setPage(1);
+                }}
+                className={inputStyle}
+              />
+            </label>
+          </div>
+        )}
 
         {fromDate && toDate && fromDate > toDate && (
           <p role="alert" className="text-xs text-f360-red">
             The end date must be on or after the start date.
           </p>
         )}
-
       </div>
 
       {transactions.length > 0 &&
@@ -826,7 +824,7 @@ export default function TransactionsPanel({
         </div>
       )}
 
-      <div className="space-y-3">
+      <div className="divide-y divide-f360-border/70 rounded-xl border border-f360-border/80 bg-f360-bg overflow-hidden">
         {visibleTransactions.map((tx) => {
           const isIncome = tx.kind === "income";
           const isTransfer = tx.kind === "transfer";
@@ -835,10 +833,10 @@ export default function TransactionsPanel({
           return (
             <article
               key={tx.id}
-              className="min-w-0 rounded-xl border border-f360-border bg-f360-bg p-3 space-y-3"
+              className="group min-w-0 px-3.5 py-2.5 hover:bg-f360-surface/50 transition space-y-2.5"
             >
               <div className="flex items-center gap-3">
-                <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
                   isTransfer
                     ? "bg-f360-surface text-f360-muted"
                     : isIncome
@@ -846,24 +844,24 @@ export default function TransactionsPanel({
                       : "bg-rose-500/10 text-f360-red"
                 }`}>
                   {isTransfer ? (
-                    <ArrowLeftRight className="h-5 w-5" />
+                    <ArrowLeftRight className="h-4 w-4" />
                   ) : isIncome ? (
-                    <ArrowUpRight className="h-5 w-5" />
+                    <ArrowUpRight className="h-4 w-4" />
                   ) : (
-                    <ArrowDownRight className="h-5 w-5" />
+                    <ArrowDownRight className="h-4 w-4" />
                   )}
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <p className="break-words text-sm font-semibold text-f360-text">
+                  <p className="truncate text-sm font-medium text-f360-text">
                     {tx.merchant}
                   </p>
-                  <p className="mt-1 break-words text-xs text-f360-muted">
-                    {tx.category} - {tx.tx_date}
+                  <p className="truncate text-xs text-f360-muted">
+                    {tx.category} · {tx.tx_date}
                   </p>
                 </div>
 
-                <span className={`shrink-0 text-sm font-semibold ${
+                <span className={`shrink-0 text-sm font-semibold tabular-nums ${
                   isTransfer
                     ? "text-f360-secondary"
                     : isIncome
@@ -872,6 +870,37 @@ export default function TransactionsPanel({
                 }`}>
                   {isNegative ? "-" : "+"}{money(tx.amount)}
                 </span>
+
+                {editing?.id !== tx.id && deletingId !== tx.id && (
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => startEditing(tx)}
+                      aria-label={`Edit ${tx.merchant}`}
+                      title="Edit transaction"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-f360-muted hover:bg-f360-surface hover:text-f360-text transition cursor-pointer"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setEditing(null);
+                        setDeletingId(tx.id);
+                        setError("");
+                        setSuccess("");
+                      }}
+                      aria-label={`Delete ${tx.merchant}`}
+                      title="Delete transaction"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-f360-muted hover:bg-rose-500/10 hover:text-f360-red transition cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
               </div>
 
               {editing?.id === tx.id ? (
@@ -1023,36 +1052,7 @@ export default function TransactionsPanel({
                     </button>
                   </div>
                 </div>
-              ) : (
-                <div className="flex items-center justify-end gap-1 border-t border-f360-border pt-1">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => startEditing(tx)}
-                    aria-label={`Edit ${tx.merchant}`}
-                    title="Edit transaction"
-                    className={`${iconButton} text-f360-muted`}
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      setEditing(null);
-                      setDeletingId(tx.id);
-                      setError("");
-                      setSuccess("");
-                    }}
-                    aria-label={`Delete ${tx.merchant}`}
-                    title="Delete transaction"
-                    className={`${iconButton} text-f360-red`}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              )}
+              ) : null}
             </article>
           );
         })}

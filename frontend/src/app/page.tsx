@@ -631,9 +631,9 @@ export default function Finance360Page() {
               )}
 
               {activeTab === "transactions" && (
-                <section className="grid min-w-0 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-4">
+                <section className="grid min-w-0 grid-cols-1 items-start lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-4 pb-24">
                   {/* Quick Add Transaction */}
-              <div className="rounded-2xl bg-f360-panel border border-f360-border/80 p-5 space-y-4">
+              <div className="rounded-2xl bg-f360-panel border border-f360-border/80 p-4 sm:p-5 space-y-3.5 lg:sticky lg:top-6">
                 <div className="flex items-center gap-2">
                   <Plus className="h-4 w-4 text-f360-green" />
                   <h2 className="text-sm sm:text-base font-semibold text-f360-text">
