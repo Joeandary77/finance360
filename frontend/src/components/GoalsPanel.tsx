@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { useCurrency } from "@/components/CurrencyProvider";
 
 interface Goal {
   id: string;
@@ -36,12 +37,6 @@ const EMPTY_FORM = {
   date: "",
 };
 
-const money = (value: number) =>
-  Number(value).toLocaleString("en-US", {
-    style: "currency",
-    currency: "USD",
-  });
-
 const inputStyle =
   "w-full min-h-12 min-w-0 rounded-xl border border-f360-input-border bg-f360-bg px-3 py-2.5 text-base text-f360-text focus:outline-none focus:border-emerald-500 disabled:opacity-60";
 
@@ -54,6 +49,8 @@ export default function GoalsPanel({
   onUpsert,
   onRemove,
 }: GoalsPanelProps) {
+  const { format } = useCurrency();
+  const money = (value: number) => format(Number(value) || 0, "USD");
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);

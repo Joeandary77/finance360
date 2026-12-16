@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertCircle, BellRing, CheckCircle2, CreditCard } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { useCurrency } from "@/components/CurrencyProvider";
 
 type BillingCycle = "weekly" | "monthly" | "yearly" | string;
 
@@ -49,6 +50,7 @@ export default function UpcomingBillsBanner({
   transactions: TransactionItem[];
   onSaved: () => Promise<void>;
 }) {
+  const { format: fmtMoney } = useCurrency();
   const [services, setServices] = useState<SubscriptionRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [payingId, setPayingId] = useState<string | null>(null);
@@ -133,7 +135,7 @@ export default function UpcomingBillsBanner({
         )
       );
       setSuccess(
-        `Paid $${Number(service.amount).toFixed(2)} for ${service.name}. Next due date: ${data}.`
+        `Paid ${fmtMoney(Number(service.amount))} for ${service.name}. Next due date: ${data}.`
       );
       await onSaved();
     } catch (err) {
@@ -187,7 +189,7 @@ export default function UpcomingBillsBanner({
             </h2>
             <p className="text-xs text-f360-muted">
               {dueBills.length > 0
-                ? `Total due within 7 days: $${totalDueAmount.toFixed(2)}`
+                ? `Total due within 7 days: ${fmtMoney(totalDueAmount)}`
                 : "Your recurring bills are up to date for the next 7 days."}
             </p>
           </div>
@@ -237,7 +239,7 @@ export default function UpcomingBillsBanner({
                     </span>
                   </div>
                   <p className="text-xs text-f360-muted">
-                    ${Number(bill.amount).toFixed(2)} · {bill.billing_cycle} · Due{" "}
+                    {fmtMoney(Number(bill.amount))} · {bill.billing_cycle} · Due{" "}
                     {bill.next_billing_date}
                   </p>
                 </div>

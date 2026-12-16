@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 
 import { supabase } from "@/lib/supabase";
+import { useCurrency } from "@/components/CurrencyProvider";
 
 type BillingCycle = "weekly" | "monthly" | "yearly";
 
@@ -105,6 +106,7 @@ function normalizeName(name: string) {
 }
 
 export default function SubscriptionsPanel(props: Props) {
+  const { format: fmtMoney } = useCurrency();
   return (
     <SubscriptionManager
       key={props.userId}

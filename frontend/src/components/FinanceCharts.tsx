@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { PieChart, BarChart3 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { useCurrency } from "@/components/CurrencyProvider";
 
 interface TransactionItem {
   id: string;
@@ -68,6 +69,7 @@ export default function FinanceCharts({
   transactions: TransactionItem[];
   userId?: string;
 }) {
+  const { format: fmtMoney } = useCurrency();
   const [selectedMonth, setSelectedMonth] = useState<string>("all");
   const [viewMode, setViewMode] = useState<"cash" | "run_rate">("cash");
   const [flowMode, setFlowMode] = useState<"daily" | "monthly">("monthly");
@@ -287,8 +289,8 @@ export default function FinanceCharts({
 
             <span className="text-xs text-f360-muted">
               {viewMode === "cash"
-                ? `Total: $${totalAmount.toFixed(2)}`
-                : `$${totalAmount.toFixed(2)}/mo`}
+                ? `Total: ${fmtMoney(totalAmount)}`
+                : `${fmtMoney(totalAmount)}/mo`}
             </span>
           </div>
         </div>
@@ -352,7 +354,7 @@ export default function FinanceCharts({
                       {cat.name}
                     </span>
                     <span className="text-f360-muted">
-                      ${cat.value.toFixed(2)}
+                      {fmtMoney(cat.value)}
                       {viewMode === "run_rate" ? "/mo" : ""} ({cat.pct.toFixed(0)}%)
                     </span>
                   </div>
@@ -441,8 +443,7 @@ export default function FinanceCharts({
                         : "text-f360-red"
                     }`}
                   >
-                    {savingsSummary.avgNet < 0 ? "-" : "+"}$
-                    {Math.abs(savingsSummary.avgNet).toFixed(2)}
+                    {fmtMoney(savingsSummary.avgNet, "USD", { signed: true })}
                   </span>
                 </div>
                 <div>
@@ -465,11 +466,7 @@ export default function FinanceCharts({
                 {monthlyBars.map((m) => {
                   const incHeight = Math.round((m.income / maxBarValue) * 100);
                   const expHeight = Math.round((m.expense / maxBarValue) * 100);
-                  const tip = `${m.fullLabel} | Income: $${m.income.toFixed(
-                    2
-                  )} | Expense: $${m.expense.toFixed(
-                    2
-                  )} | Net: ${
+                  const tip = `${m.fullLabel} | Income: ${fmtMoney(m.income)} | Expense: ${fmtMoney(m.expense)} | Net: ${
                     m.netSavings < 0 ? "-" : "+"
                   }$${Math.abs(m.netSavings).toFixed(
                     2
@@ -534,12 +531,12 @@ export default function FinanceCharts({
                 >
                   <div className="w-full flex items-end justify-center gap-1 h-28">
                     <div
-                      title={`Income: $${d.income.toFixed(2)}`}
+                      title={`Income: ${fmtMoney(d.income)}`}
                       className="w-3 sm:w-4 rounded-t-md bg-emerald-400/90 transition-all"
                       style={{ height: `${Math.max(d.income > 0 ? 8 : 0, incHeight)}%` }}
                     />
                     <div
-                      title={`Expense: $${d.expense.toFixed(2)}`}
+                      title={`Expense: ${fmtMoney(d.expense)}`}
                       className="w-3 sm:w-4 rounded-t-md bg-rose-400/90 transition-all"
                       style={{ height: `${Math.max(d.expense > 0 ? 8 : 0, expHeight)}%` }}
                     />

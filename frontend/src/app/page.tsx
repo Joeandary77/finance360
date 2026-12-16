@@ -2,6 +2,7 @@
 
 import ThemeToggle from "@/components/ThemeToggle";
 import ProfilePanel from "@/components/ProfilePanel";
+import { CurrencyProvider, useCurrency } from "@/components/CurrencyProvider";
 import GoalsPanel from "@/components/GoalsPanel";
 import TransactionsPanel from "@/components/TransactionsPanel";
 
@@ -41,6 +42,7 @@ interface TransactionRow {
   amount: number;
   kind: "expense" | "income" | "transfer";
   tx_date: string;
+  currency?: string;
 }
 
 interface GoalRow {
@@ -69,7 +71,8 @@ const NAV_ITEMS: { id: NavTab; label: string; icon: typeof LayoutDashboard }[] =
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
-export default function Finance360Page() {
+function Finance360Workspace() {
+  const { format: fmtMoney, convert: convMoney, currency: displayCurrency } = useCurrency();
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<NavTab>("overview");
@@ -186,7 +189,7 @@ export default function Finance360Page() {
       while (true) {
         const { data, error } = await supabase
           .from("transactions")
-          .select("id, merchant, category, amount, kind, tx_date")
+          .select("id, merchant, category, amount, kind, tx_date, currency")
           .eq("user_id", userId)
           .order("tx_date", { ascending: false })
           .order("id", { ascending: false })
@@ -422,19 +425,19 @@ export default function Finance360Page() {
   const kpiCards = [
     {
       label: "Net Cash Flow",
-      value: `$${metrics.net.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      sub: "Net recorded cash flow",
+      value: fmtMoney(metrics.net, "USD"),
+      sub: `Net recorded cash flow (${displayCurrency})`,
       highlight: true,
     },
     {
       label: "Total Income",
-      value: `$${metrics.income.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      value: fmtMoney(metrics.income, "USD"),
       sub: "Recorded inflows",
       highlight: false,
     },
     {
       label: "Total Spend",
-      value: `$${metrics.spend.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      value: fmtMoney(metrics.spend, "USD"),
       sub: "Recorded outflows",
       highlight: false,
     },
@@ -978,5 +981,21 @@ export default function Finance360Page() {
   );
 }
 
+export default function Finance360Page() {
+  const [initialCurrency, setInitialCurrency] = useState<string>("USD");
 
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => {
+      const pref = data?.user?.user_metadata?.preferred_currency;
+      if (typeof pref === "string" && pref) {
+        setInitialCurrency(pref);
+      }
+    });
+  }, []);
 
+  return (
+    <CurrencyProvider initialCurrency={initialCurrency}>
+      <Finance360Workspace />
+    </CurrencyProvider>
+  );
+}

@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Wallet, Plus, Pencil, Trash2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { useCurrency } from "@/components/CurrencyProvider";
 
 interface TransactionItem {
   id: string;
@@ -55,6 +56,7 @@ export default function BudgetsPanel({
   userId: string;
   transactions: TransactionItem[];
 }) {
+  const { format: fmtMoney } = useCurrency();
   const [budgets, setBudgets] = useState<CategoryBudget[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedMonth, setSelectedMonth] = useState<string>(currentYearMonth);
@@ -196,7 +198,7 @@ export default function BudgetsPanel({
 
       await loadBudgets();
       setFormOpen(false);
-      setSuccess(`Saved $${numericLimit.toFixed(2)}/mo budget for ${chosenCategory}.`);
+      setSuccess(`Saved ${fmtMoney(numericLimit)}/mo budget for ${chosenCategory}.`);
     } catch {
       setError("Unable to save category budget.");
     } finally {
@@ -372,13 +374,13 @@ export default function BudgetsPanel({
             <span>
               Total Budgeted ({formatMonthLabel(selectedMonth)}):{" "}
               <strong className="text-f360-text">
-                ${totals.totalLimit.toFixed(2)}
+                {fmtMoney(totals.totalLimit)}
               </strong>
             </span>
             <span>
               Total Spent:{" "}
               <strong className="text-f360-text">
-                ${totals.totalSpent.toFixed(2)}
+                {fmtMoney(totals.totalSpent)}
               </strong>
             </span>
           </div>
@@ -430,12 +432,12 @@ export default function BudgetsPanel({
 
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-f360-secondary">
-                      ${row.spent.toFixed(2)} / ${row.limit.toFixed(2)}
+                      {fmtMoney(row.spent)} / {fmtMoney(row.limit)}
                     </span>
                     <span className={`font-medium ${statusColor}`}>
                       {row.remaining >= 0
-                        ? `$${row.remaining.toFixed(2)} left (${row.pct.toFixed(0)}%)`
-                        : `$${Math.abs(row.remaining).toFixed(2)} over (${row.pct.toFixed(0)}%)`}
+                        ? `${fmtMoney(row.remaining)} left (${row.pct.toFixed(0)}%)`
+                        : `${fmtMoney(Math.abs(row.remaining))} over (${row.pct.toFixed(0)}%)`}
                     </span>
                   </div>
 

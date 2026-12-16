@@ -13,6 +13,7 @@ import {
   Upload,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { useCurrency } from "@/components/CurrencyProvider";
 
 interface Transaction {
   id: string;
@@ -135,6 +136,7 @@ export default function TransactionsPanel({
   onRemove,
   onSaved,
 }: Props) {
+  const { format: fmtMoney } = useCurrency();
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [merchant, setMerchant] = useState("");

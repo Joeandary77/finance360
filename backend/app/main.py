@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.routers.ai import router as ai_router
 from app.routers.account import router as account_router
+from app.routers.fx import router as fx_router
 from app.routers.receipts import router as receipts_router
 
 app = FastAPI(title="Finance360 AI API", version="0.1.0")
@@ -23,6 +24,7 @@ app.add_middleware(
 
 app.include_router(ai_router)
 app.include_router(account_router)
+app.include_router(fx_router)
 app.include_router(receipts_router)
 
 

@@ -10,6 +10,7 @@ import {
   Loader2,
   LogOut,
   Mail,
+  Coins,
   Pencil,
   Receipt,
   ShieldCheck,
@@ -19,6 +20,8 @@ import {
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { getAuthHeaders, getApiError } from "@/lib/api-auth";
+import { SUPPORTED_CURRENCIES, normalizeCurrency, type SupportedCurrency } from "@/lib/currency";
+import { useCurrency } from "@/components/CurrencyProvider";
 import type { User } from "@supabase/supabase-js";
 
 type BannerKey = "horizon" | "obsidian" | "sandstone";
@@ -128,6 +131,7 @@ export default function ProfilePanel({
   const [savingName, setSavingName] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const { currency: preferredCurrency, setCurrency, savingCurrency } = useCurrency();
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deletePhrase, setDeletePhrase] = useState("");
   const [deletingAccount, setDeletingAccount] = useState(false);
@@ -265,6 +269,19 @@ export default function ProfilePanel({
     }
   }
 
+  async function handleSelectCurrency(nextCode: SupportedCurrency) {
+    if (nextCode === preferredCurrency || savingCurrency) return;
+    setError("");
+    setSuccess("");
+
+    try {
+      await setCurrency(nextCode);
+      setSuccess(`Display currency updated to ${nextCode}. All amounts converted.`);
+    } catch {
+      setError("Unable to save display currency.");
+    }
+  }
+
   async function handleDeleteAccount() {
     if (deletingAccount || deletePhrase.trim().toUpperCase() !== "DELETE") return;
 
@@ -274,7 +291,7 @@ export default function ProfilePanel({
 
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-      const authHeaders = await getAuthHeaders();
+      const authHeaders = await getAuthHeaders(user.id);
       const res = await fetch(`${apiUrl}/account`, {
         method: "DELETE",
         headers: {
@@ -604,6 +621,34 @@ export default function ProfilePanel({
           <span className="shrink-0 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-f360-green">
             Verified
           </span>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 px-5 py-4 sm:px-6">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-f360-surface text-f360-muted">
+              <Coins className="h-4 w-4 text-f360-green" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs text-f360-muted">Display currency</p>
+              <p className="truncate text-sm font-medium text-f360-text">
+                Normalizes totals &amp; charts
+              </p>
+            </div>
+          </div>
+
+          <select
+            aria-label="Display currency"
+            disabled={savingCurrency}
+            value={preferredCurrency}
+            onChange={(e) => void handleSelectCurrency(normalizeCurrency(e.target.value))}
+            className="h-9 rounded-xl border border-f360-border bg-f360-bg px-3 text-xs font-semibold text-f360-text focus:border-emerald-500 focus:outline-none cursor-pointer"
+          >
+            {SUPPORTED_CURRENCIES.map((item) => (
+              <option key={item.code} value={item.code}>
+                {item.code}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="flex items-center justify-between gap-3 px-5 py-4 sm:px-6">
