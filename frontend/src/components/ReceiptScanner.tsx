@@ -12,8 +12,15 @@ interface ReceiptScannerProps {
   onSaved: () => Promise<void>;
 }
 
+function isSupportedReceiptFile(file: File): boolean {
+  if (file.type && file.type.startsWith("image/")) return true;
+  if (file.type === "application/pdf") return true;
+  return file.name.toLowerCase().endsWith(".pdf");
+}
+
 export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps) {
   const [file, setFile] = useState<File | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -26,13 +33,7 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
   const [txDate, setTxDate] = useState("");
   const [confidence, setConfidence] = useState<string | null>(null);
 
-  function handleFileSelection(
-    e: React.ChangeEvent<HTMLInputElement>
-  ) {
-    const selected = e.currentTarget.files?.[0];
-
-    e.currentTarget.value = "";
-
+  function assignReceiptFile(selected: File | undefined) {
     if (!selected) return;
 
     setFile(null);
@@ -49,7 +50,44 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
       return;
     }
 
+    if (!isSupportedReceiptFile(selected)) {
+      setIsError(true);
+      setStatusMsg("Please upload an image or PDF receipt.");
+      return;
+    }
+
     setFile(selected);
+  }
+
+  function handleFileSelection(
+    e: React.ChangeEvent<HTMLInputElement>
+  ) {
+    const selected = e.currentTarget.files?.[0];
+    e.currentTarget.value = "";
+    assignReceiptFile(selected);
+  }
+
+  function handleDragOver(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (scanning || saving) return;
+    if (!isDragging) setIsDragging(true);
+  }
+
+  function handleDragLeave(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setIsDragging(false);
+  }
+
+  function handleDrop(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    if (scanning || saving) return;
+    const dropped = e.dataTransfer.files?.[0];
+    assignReceiptFile(dropped);
   }
 
   async function handleScan(e: React.FormEvent) {
@@ -167,7 +205,7 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
           <div>
             <h2 className="text-base font-semibold text-f360-text">AI Receipt Scanner</h2>
             <p className="text-xs text-f360-muted">
-              Snap a photo or upload a receipt to Supabase Storage & extract fields.
+              Drag &amp; drop a receipt, snap a photo, or upload an image/PDF to extract fields.
             </p>
           </div>
         </div>
@@ -179,49 +217,66 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
       </div>
 
       <form onSubmit={handleScan} className="space-y-3">
-        <div className="grid grid-cols-2 gap-3">
-          <label className="min-w-0 min-h-28 flex flex-col items-center justify-center rounded-2xl border border-f360-input-border bg-f360-bg hover:border-emerald-500 p-3 cursor-pointer text-center focus-within:ring-2 focus-within:ring-emerald-500">
-            <Camera className="h-7 w-7 text-f360-green mb-2" />
+        <div
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          className={`rounded-2xl border-2 border-dashed p-3 transition ${
+            isDragging
+              ? "border-emerald-500 bg-emerald-500/10"
+              : "border-f360-input-border/80 bg-f360-bg/40"
+          }`}
+        >
+          <div className="grid grid-cols-2 gap-3">
+            <label className="min-w-0 min-h-28 flex flex-col items-center justify-center rounded-2xl border border-f360-input-border bg-f360-bg hover:border-emerald-500 p-3 cursor-pointer text-center focus-within:ring-2 focus-within:ring-emerald-500">
+              <Camera className="h-7 w-7 text-f360-green mb-2" />
 
-            <span className="text-sm font-semibold text-f360-text">
-              Take photo
-            </span>
+              <span className="text-sm font-semibold text-f360-text">
+                Take photo
+              </span>
 
-            <span className="text-xs text-f360-muted mt-1">
-              Use camera
-            </span>
+              <span className="text-xs text-f360-muted mt-1">
+                Use camera
+              </span>
 
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              aria-label="Take a receipt photo"
-              className="sr-only"
-              disabled={scanning || saving}
-              onChange={handleFileSelection}
-            />
-          </label>
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                aria-label="Take a receipt photo"
+                className="sr-only"
+                disabled={scanning || saving}
+                onChange={handleFileSelection}
+              />
+            </label>
 
-          <label className="min-w-0 min-h-28 flex flex-col items-center justify-center rounded-2xl border border-f360-input-border bg-f360-bg hover:border-violet-500 p-3 cursor-pointer text-center focus-within:ring-2 focus-within:ring-violet-500">
-            <Upload className="h-7 w-7 text-f360-purple mb-2" />
+            <label className="min-w-0 min-h-28 flex flex-col items-center justify-center rounded-2xl border border-f360-input-border bg-f360-bg hover:border-violet-500 p-3 cursor-pointer text-center focus-within:ring-2 focus-within:ring-violet-500">
+              <Upload className="h-7 w-7 text-f360-purple mb-2" />
 
-            <span className="text-sm font-semibold text-f360-text">
-              Choose file
-            </span>
+              <span className="text-sm font-semibold text-f360-text">
+                Choose file
+              </span>
 
-            <span className="text-xs text-f360-muted mt-1">
-              Gallery or files
-            </span>
+              <span className="text-xs text-f360-muted mt-1">
+                Gallery or files
+              </span>
 
-            <input
-              type="file"
-              accept="image/*,.pdf"
-              aria-label="Choose a receipt file"
-              className="sr-only"
-              disabled={scanning || saving}
-              onChange={handleFileSelection}
-            />
-          </label>
+              <input
+                type="file"
+                accept="image/*,.pdf"
+                aria-label="Choose a receipt file"
+                className="sr-only"
+                disabled={scanning || saving}
+                onChange={handleFileSelection}
+              />
+            </label>
+          </div>
+
+          <p className="mt-2.5 text-center text-xs text-f360-muted">
+            {isDragging
+              ? "Drop your receipt image or PDF here..."
+              : "Or drag and drop a receipt image or PDF anywhere in this box"}
+          </p>
         </div>
 
         {file && (
