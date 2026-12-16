@@ -339,6 +339,10 @@ export default function Finance360Page() {
       if (json.agent_used === "action_tool") {
         await loadWorkspace();
       }
+
+      if (json.agent_used === "action_tool") {
+        await loadWorkspace();
+      }
     } catch (err: unknown) {
       setMessages((prev) => [
         ...prev,

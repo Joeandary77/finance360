@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 import logging
 import re
 from typing import Any
@@ -33,6 +34,18 @@ def get_supabase_user(access_token: str) -> Client:
 
 def classify_intent(message: str) -> str:
     text = message.lower().strip()
+    if re.search(
+        r"(?:add|contribute|put|deposit)\s+\$?[\d,]+(?:\.\d{1,2})?\s+(?:to|toward|towards|into)\s+",
+        text,
+    ):
+        return "action_tool"
+
+    if re.search(
+        r"\b(?:i\s+spent|spent|paid|bought|log\s+(?:an?\s+)?(?:expense|income|transaction)|earned|received|got\s+paid)\b",
+        text,
+    ) and re.search(r"\$?\d+(?:,\d{3})*(?:\.\d{1,2})?", text):
+        return "action_tool"
+
     if any(
         k in text
         for k in [
@@ -231,8 +244,155 @@ def format_analytics_response(rows: list[dict[str, Any]]) -> str:
     return "I couldn't prepare a summary for these results."
 
 
+def _infer_tx_date(message: str) -> tuple[str, str]:
+    cleaned = message
+    iso_match = re.search(r"\b(?:on\s+)?(\d{4}-\d{2}-\d{2})\b", cleaned, re.I)
+    if iso_match:
+        cleaned = (cleaned[: iso_match.start()] + cleaned[iso_match.end() :]).strip()
+        return iso_match.group(1), cleaned
+    if re.search(r"\byesterday\b", cleaned, re.I):
+        cleaned = re.sub(r"\byesterday\b", "", cleaned, flags=re.I).strip()
+        return (date.today() - timedelta(days=1)).isoformat(), cleaned
+    if re.search(r"\btoday\b", cleaned, re.I):
+        cleaned = re.sub(r"\btoday\b", "", cleaned, flags=re.I).strip()
+        return date.today().isoformat(), cleaned
+    return date.today().isoformat(), cleaned
+
+
+def _infer_tx_category(merchant: str, kind: str) -> str:
+    if kind == "income":
+        return "Salary"
+    m = merchant.lower()
+    if any(k in m for k in ["netflix", "spotify", "anghami", "hulu", "youtube", "icloud", "subscription", "gym"]):
+        return "Subscriptions"
+    if any(k in m for k in ["uber", "lyft", "metro", "bus", "train", "fuel", "gas", "shell", "parking", "taxi"]):
+        return "Transport"
+    if any(k in m for k in ["whole foods", "trader joe", "carrefour", "grocery", "market", "supermarket", "costco"]):
+        return "Groceries"
+    if any(k in m for k in ["starbucks", "coffee", "cafe", "restaurant", "dining", "burger", "pizza", "lunch", "dinner", "food"]):
+        return "Food & Dining"
+    if any(k in m for k in ["amazon", "target", "mall", "shop", "store", "ikea"]):
+        return "Shopping"
+    return "General"
+
+
 def handle_action(message: str, user_id: str, sb: Client) -> tuple[str, dict[str, Any] | None]:
     lower = message.lower()
+
+    # 1. Contribute toward an existing savings goal (e.g. "Add $200 to my Emergency Fund")
+    contrib_match = re.search(
+        r"(?:add|contribute|put|deposit)\s+\$?([\d,]+(?:\.\d{1,2})?)\s+(?:to|toward|towards|into)\s+(?:my\s+)?(.+)",
+        message,
+        re.I,
+    )
+    if contrib_match:
+        add_amt = float(contrib_match.group(1).replace(",", ""))
+        goal_query = contrib_match.group(2).strip().rstrip(".")
+        goal_query = re.sub(r"\s+goal$", "", goal_query, flags=re.I).strip()
+        if add_amt <= 0:
+            return "Please specify an amount greater than $0 to add to your goal.", None
+
+        goals_res = (
+            sb.table("savings_goals")
+            .select("id, title, current_amount, target_amount")
+            .eq("user_id", user_id)
+            .execute()
+        )
+        goals = goals_res.data or []
+        matched = next(
+            (g for g in goals if goal_query.lower() in str(g.get("title", "")).lower()),
+            None,
+        )
+        if not matched:
+            return (
+                f"I couldn't find a savings goal matching **{goal_query}**. "
+                f"Create it first with *'Save $2,000 for {goal_query.title()}'*.",
+                None,
+            )
+
+        new_current = float(matched.get("current_amount") or 0) + add_amt
+        target_amt = float(matched.get("target_amount") or 0)
+        upd_res = (
+            sb.table("savings_goals")
+            .update({"current_amount": new_current})
+            .eq("id", matched["id"])
+            .eq("user_id", user_id)
+            .execute()
+        )
+        updated = upd_res.data[0] if upd_res.data else {**matched, "current_amount": new_current}
+        pct = (new_current / target_amt * 100) if target_amt > 0 else 0
+        return (
+            f"Added **${add_amt:,.2f}** to **{matched['title']}** "
+            f"(now **${new_current:,.2f}** of **${target_amt:,.2f}** — {pct:.0f}%).",
+            updated,
+        )
+
+    # 2. Natural-language expense or income logging
+    tx_date, text_no_date = _infer_tx_date(message)
+    income_match = re.search(
+        r"(?:earned|received|got\s+paid|log\s+(?:an?\s+)?income\s+(?:of\s+)?)\s*\$?([\d,]+(?:\.\d{1,2})?)(?:\s+(?:from|for|at)\s+(.+))?",
+        text_no_date,
+        re.I,
+    )
+    if income_match:
+        amt = float(income_match.group(1).replace(",", ""))
+        if amt <= 0:
+            return "Please enter an income amount greater than $0.", None
+        merchant = (income_match.group(2) or "Income").strip().rstrip(".")
+        category = _infer_tx_category(merchant, "income")
+        res = (
+            sb.table("transactions")
+            .insert(
+                {
+                    "user_id": user_id,
+                    "merchant": merchant.title() if merchant.islower() else merchant,
+                    "category": category,
+                    "amount": abs(amt),
+                    "kind": "income",
+                    "tx_date": tx_date,
+                }
+            )
+            .execute()
+        )
+        created = res.data[0] if res.data else {"merchant": merchant, "amount": amt, "kind": "income"}
+        return (
+            f"Logged **+${amt:,.2f}** income from **{created['merchant']}** "
+            f"under **{category}** on **{tx_date}**.",
+            created,
+        )
+
+    expense_match = re.search(
+        r"(?:i\s+spent|spent|paid|bought|log\s+(?:an?\s+)?(?:expense|transaction)\s+(?:of\s+)?)\s*\$?([\d,]+(?:\.\d{1,2})?)(?:\s+(?:at|on|for|from)\s+(.+))?",
+        text_no_date,
+        re.I,
+    )
+    if expense_match:
+        amt = float(expense_match.group(1).replace(",", ""))
+        if amt <= 0:
+            return "Please enter an expense amount greater than $0.", None
+        merchant = (expense_match.group(2) or "General Expense").strip().rstrip(".")
+        category = _infer_tx_category(merchant, "expense")
+        display_merchant = merchant.title() if merchant.islower() else merchant
+        res = (
+            sb.table("transactions")
+            .insert(
+                {
+                    "user_id": user_id,
+                    "merchant": display_merchant,
+                    "category": category,
+                    "amount": -abs(amt),
+                    "kind": "expense",
+                    "tx_date": tx_date,
+                }
+            )
+            .execute()
+        )
+        created = res.data[0] if res.data else {"merchant": display_merchant, "amount": -amt, "kind": "expense"}
+        return (
+            f"Logged **-${amt:,.2f}** expense at **{display_merchant}** "
+            f"under **{category}** on **{tx_date}**.",
+            created,
+        )
 
     goal_match = re.search(
         r"(?:create goal|save)\s+\$?([\d,]+(?:\.\d{1,2})?)\s+(?:for|toward)\s+(.+)",
@@ -373,7 +533,7 @@ def process_chat_message(
         reply = (
             "I'm your **Finance360 Multi-Agent Co-Pilot**. Ask me:\n"
             "- **Analytics (Text-to-SQL):** *\"Show spending by category\"* or *\"What is my total spend?\"*\n"
-            "- **Actions (Function Calling):** *\"Save $3,000 for Emergency Fund\"* or *\"Remember that I review subscriptions monthly\"*\n"
+            "- **Actions (Function Calling):** *\"I spent $24 at Starbucks today\"*, *\"Add $200 to Emergency Fund\"*, or *\"Set Food budget to $450\"*\n"
             "- **Memory & Rules:** *\"What are my saved rules?\"*"
         )
 
