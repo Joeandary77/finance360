@@ -14,6 +14,7 @@ import ReceiptScanner from "@/components/ReceiptScanner";
 import FinanceCharts from "@/components/FinanceCharts";
 import SubscriptionsPanel from "@/components/SubscriptionsPanel";
 import BudgetsPanel from "@/components/BudgetsPanel";
+import UpcomingBillsBanner from "@/components/UpcomingBillsBanner";
 import {
   LayoutDashboard,
   Receipt,
@@ -580,6 +581,11 @@ export default function Finance360Page() {
 
               {activeTab === "overview" && (
                 <div className="min-w-0 space-y-4">
+                  <UpcomingBillsBanner
+                    userId={user.id}
+                    transactions={transactions}
+                    onSaved={loadWorkspace}
+                  />
                   <FinanceCharts transactions={transactions} userId={user.id} />
                   <BudgetsPanel userId={user.id} transactions={transactions} />
               <SubscriptionsPanel
