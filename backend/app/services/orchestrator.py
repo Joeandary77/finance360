@@ -484,7 +484,7 @@ def handle_action(message: str, user_id: str, sb: Client) -> tuple[str, dict[str
         b_rows = b_res.data or []
         if not b_rows:
             return (
-                "You haven't set any monthly category budgets yet. Try *"Set my Food & Dining budget to $400"*.",
+                "You haven't set any monthly category budgets yet. Try *\"Set my Food & Dining budget to $400\"*.",
                 None,
             )
         ym = datetime.now(timezone.utc).strftime("%Y-%m")
