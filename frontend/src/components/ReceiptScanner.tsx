@@ -86,7 +86,25 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
     e.stopPropagation();
     setIsDragging(false);
     if (scanning || saving) return;
-    const dropped = e.dataTransfer.files?.[0];
+    let dropped: File | undefined = e.dataTransfer.files?.[0];
+    if (!dropped && e.dataTransfer.items?.length) {
+      for (const item of Array.from(e.dataTransfer.items)) {
+        if (item.kind === "file") {
+          const f = item.getAsFile();
+          if (f) {
+            dropped = f;
+            break;
+          }
+        }
+      }
+    }
+    if (!dropped) {
+      setIsError(true);
+      setStatusMsg(
+        "Drag-and-drop isn't supported for Photos on iPhone Safari — tap Camera or Choose file instead."
+      );
+      return;
+    }
     assignReceiptFile(dropped);
   }
 
@@ -205,7 +223,7 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
           <div>
             <h2 className="text-base font-semibold text-f360-text">AI Receipt Scanner</h2>
             <p className="text-xs text-f360-muted">
-              Drag &amp; drop a receipt, snap a photo, or upload an image/PDF to extract fields.
+              <span className="hidden sm:inline">Drag &amp; drop a receipt, snap a photo, or upload an image/PDF to extract fields.</span><span className="sm:hidden">Snap a photo or choose an image/PDF from your gallery to extract fields.</span>
             </p>
           </div>
         </div>
@@ -275,7 +293,7 @@ export default function ReceiptScanner({ userId, onSaved }: ReceiptScannerProps)
           <p className="mt-2.5 text-center text-xs text-f360-muted">
             {isDragging
               ? "Drop your receipt image or PDF here..."
-              : "Or drag and drop a receipt image or PDF anywhere in this box"}
+              : window.matchMedia("(pointer: coarse)").matches ? "Tip: On iPhone, use Camera or Choose file (drag-and-drop from Photos is limited in Safari)." : "Or drag and drop a receipt image or PDF anywhere in this box"}
           </p>
         </div>
 
