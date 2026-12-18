@@ -451,6 +451,35 @@ def handle_action(message: str, user_id: str, sb: Client) -> tuple[str, dict[str
         created = res.data[0] if res.data else {"title": title.title(), "target_amount": target}
         return f"Created savings goal **{title.title()}** with a target of **${target:,.2f}**.", created
 
+    # Create savings goal without explicit amount (e.g. "create a summer trip to japan")
+    simple_goal_match = re.search(
+        r"(?:create|start|add|make)\s+(?:a\s+)?(?:new\s+)?(?:savings\s+goal\s+(?:for|called|named)\s+|goal\s+(?:for|called|named)\s+)?(.+)",
+        message,
+        re.I,
+    )
+    if simple_goal_match and not re.search(r"\$\d|\bset\b|\bbudget\b", lower):
+        raw_title = simple_goal_match.group(1).strip().rstrip(".")
+        title = re.sub(r"\s+goal$", "", raw_title, flags=re.I).strip().title()
+        if title:
+            res = (
+                sb.table("savings_goals")
+                .insert(
+                    {
+                        "user_id": user_id,
+                        "title": title,
+                        "target_amount": 0,
+                        "current_amount": 0,
+                        "accent_color": "#10B981",
+                    }
+                )
+                .execute()
+            )
+            created = res.data[0] if res.data else {"title": title, "target_amount": 0}
+            return (
+                f"Created savings goal **{title}**. You can set a target amount anytime on the **Goals** page or say *'Add $200 to {title}'*.",
+                created,
+            )
+
     budget_match = re.search(
         r"set\s+(?:my\s+)?(.+?)\s+budget\s+(?:to|at|for)\s+\$?([\d,]+(?:\.\d{1,2})?)",
         message,
@@ -592,9 +621,46 @@ def process_chat_message(
 
         except Exception as exc:
             logging.getLogger(__name__).warning(
-                "Analytics failed: %s", type(exc).__name__
+                "Analytics failed (%s): %s", type(exc).__name__, exc
             )
-            reply = "I couldn't retrieve your spending information. Please try again."
+            try:
+                resp = (
+                    sb.table("transactions")
+                    .select("amount,category,kind")
+                    .eq("user_id", user_id)
+                    .execute()
+                )
+                tx_rows = resp.data or []
+                msg_l = message.lower()
+                want_income = "income" in msg_l and "spend" not in msg_l
+                filtered = [
+                    r for r in tx_rows
+                    if ((r.get("kind") == "income") if want_income else (r.get("kind") == "expense"))
+                ]
+                if "category" in msg_l or "categories" in msg_l or "breakdown" in msg_l:
+                    totals: dict[str, float] = {}
+                    for r in filtered:
+                        cat = str(r.get("category") or "General")
+                        totals[cat] = totals.get(cat, 0.0) + abs(float(r.get("amount") or 0.0))
+                    ranked = sorted(totals.items(), key=lambda kv: kv[1], reverse=True)
+                    data = [{"category": k, "total_spent": round(v, 2)} for k, v in ranked]
+                    reply = (
+                        "No matching transactions were found."
+                        if not ranked
+                        else "\n".join(f"- {k}: ${v:,.2f}" for k, v in ranked)
+                    )
+                else:
+                    total = sum(abs(float(r.get("amount") or 0.0)) for r in filtered)
+                    label = "Total income" if want_income else "Total spending"
+                    data = [{"total": round(total, 2)}]
+                    reply = f"{label}: ${total:,.2f}"
+            except Exception as fallback_exc:
+                logging.getLogger(__name__).warning(
+                    "Analytics REST fallback failed (%s): %s",
+                    type(fallback_exc).__name__,
+                    fallback_exc,
+                )
+                reply = "I couldn't retrieve your spending information. Please try again."
 
     elif intent == "action_tool":
         reply, data = handle_action(message, user_id, sb)
