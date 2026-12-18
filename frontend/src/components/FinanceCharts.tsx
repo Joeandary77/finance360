@@ -235,8 +235,8 @@ export default function FinanceCharts({
     <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       {/* Spending by Category Donut */}
       <div className="rounded-2xl bg-f360-panel border border-f360-border/80 p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             <PieChart className="h-4 w-4 text-f360-green" />
             <h2 className="text-sm sm:text-base font-semibold text-f360-text">
               {viewMode === "cash"
@@ -245,12 +245,12 @@ export default function FinanceCharts({
             </h2>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             <div className="inline-flex rounded-lg bg-f360-surface p-0.5 border border-f360-border/70 text-[11px]">
               <button
                 type="button"
                 onClick={() => setViewMode("cash")}
-                className={`px-2.5 py-1 rounded-md font-medium transition ${
+                className={`whitespace-nowrap shrink-0 px-2.5 py-1 rounded-md font-medium transition ${
                   viewMode === "cash"
                     ? "bg-f360-panel text-f360-text shadow-sm"
                     : "text-f360-muted hover:text-f360-text"
@@ -261,7 +261,7 @@ export default function FinanceCharts({
               <button
                 type="button"
                 onClick={() => setViewMode("run_rate")}
-                className={`px-2.5 py-1 rounded-md font-medium transition ${
+                className={`whitespace-nowrap shrink-0 px-2.5 py-1 rounded-md font-medium transition ${
                   viewMode === "run_rate"
                     ? "bg-f360-panel text-f360-text shadow-sm"
                     : "text-f360-muted hover:text-f360-text"
@@ -287,7 +287,7 @@ export default function FinanceCharts({
               </select>
             )}
 
-            <span className="text-xs text-f360-muted">
+            <span className="w-full sm:w-auto text-xs text-f360-muted tabular-nums">
               {viewMode === "cash"
                 ? `Total: ${fmtMoney(totalAmount)}`
                 : `${fmtMoney(totalAmount)}/mo`}
@@ -303,7 +303,7 @@ export default function FinanceCharts({
           </p>
         ) : (
           <div className="flex flex-col sm:flex-row items-center gap-6">
-            <div className="relative h-36 w-36 shrink-0 flex items-center justify-center">
+            <div className="relative h-36 w-36 shrink-0 flex flex-wrap items-center justify-center">
               <svg className="h-36 w-36 -rotate-90" viewBox="0 0 130 130">
                 <circle
                   cx="65"
@@ -345,7 +345,7 @@ export default function FinanceCharts({
             <div className="flex-1 w-full space-y-2">
               {categories.map((cat) => (
                 <div key={cat.name} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
+                  <div className="flex flex-wrap items-center justify-between text-xs">
                     <span className="inline-flex items-center gap-2 text-f360-secondary font-medium">
                       <span
                         className="h-2.5 w-2.5 rounded-full"
@@ -374,15 +374,15 @@ export default function FinanceCharts({
       {/* Income vs Expense Cash Flow & Multi-Month Trend */}
       <div className="rounded-2xl bg-f360-panel border border-f360-border/80 p-5 space-y-4">
         <div className="space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
               <BarChart3 className="h-4 w-4 shrink-0 text-f360-purple" />
               <h2 className="text-sm sm:text-base font-semibold text-f360-text truncate">
                 Cash Flow &amp; Savings Trend
               </h2>
             </div>
 
-            <div className="flex items-center gap-3 text-[11px] text-f360-muted shrink-0">
+            <div className="flex flex-wrap items-center gap-3 text-[11px] text-f360-muted shrink-0">
               <span className="inline-flex items-center gap-1">
                 <span className="h-2 w-2 rounded-full bg-emerald-400" /> Income
               </span>
@@ -392,7 +392,7 @@ export default function FinanceCharts({
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
             <span className="text-xs text-f360-muted">
               {flowMode === "monthly" ? "Last 6 active months" : "Last 7 active dates"}
             </span>
@@ -462,7 +462,7 @@ export default function FinanceCharts({
                 </div>
               </div>
 
-              <div className="h-36 flex items-end justify-between gap-2 pt-3 px-1">
+              <div className="h-36 flex flex-wrap items-end justify-between gap-2 pt-3 px-1">
                 {monthlyBars.map((m) => {
                   const incHeight = Math.round((m.income / maxBarValue) * 100);
                   const expHeight = Math.round((m.expense / maxBarValue) * 100);
@@ -520,7 +520,7 @@ export default function FinanceCharts({
             No cash-flow activity recorded yet.
           </p>
         ) : (
-          <div className="h-40 flex items-end justify-between gap-2 pt-4 px-1">
+          <div className="h-40 flex flex-wrap items-end justify-between gap-2 pt-4 px-1">
             {dailyBars.map((d) => {
               const incHeight = Math.round((d.income / maxBarValue) * 100);
               const expHeight = Math.round((d.expense / maxBarValue) * 100);
