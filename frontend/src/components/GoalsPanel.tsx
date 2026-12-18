@@ -261,7 +261,7 @@ export default function GoalsPanel({
           <p className="text-xs text-f360-muted">
             Total saved
           </p>
-          <p className="mt-2 wrap-break-word text-xl font-bold text-f360-green">
+          <p className="mt-2 tabular-nums text-base sm:text-xl font-bold text-f360-green [overflow-wrap:normal] [word-break:keep-all]">
             {money(totalSaved)}
           </p>
         </div>
@@ -270,7 +270,7 @@ export default function GoalsPanel({
           <p className="text-xs text-f360-muted">
             Total target
           </p>
-          <p className="mt-2 wrap-break-word text-xl font-bold text-f360-text">
+          <p className="mt-2 tabular-nums text-base sm:text-xl font-bold text-f360-text [overflow-wrap:normal] [word-break:keep-all]">
             {money(totalTarget)}
           </p>
         </div>

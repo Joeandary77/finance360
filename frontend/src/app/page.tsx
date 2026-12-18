@@ -511,7 +511,17 @@ function Finance360Workspace() {
           </span>
           <span className="font-semibold tracking-tight text-f360-text">Finance360</span>
         </button>
-        <ThemeToggle />
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <button
+            type="button"
+            onClick={() => setActiveTab("profile")}
+            aria-label="Open profile"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-f360-border bg-emerald-500/10 text-xs font-semibold text-f360-green"
+          >
+            {((user?.user_metadata?.full_name || user?.email || "JA").trim().split(" ").map((part: string) => part[0]).join("").slice(0, 2).toUpperCase() || "JA")}
+          </button>
+        </div>
       </header>
 
       {/* Main Content */}
@@ -524,7 +534,7 @@ function Finance360Workspace() {
               <p className="mt-1 text-xs sm:text-sm text-f360-muted">{pageDetails[activeTab].subtitle}</p>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="hidden sm:flex shrink-0 items-center gap-2">
               <ThemeToggle />
 
               <button
